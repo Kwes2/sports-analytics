@@ -6,7 +6,12 @@ Maintains a constant ~5 MB matrix footprint regardless of whether there are
 100 stints or 500,000 stints. Eliminates 512MB OOM crashes completely.
 """
 
-import numpy as np
+try:
+    import numpy as np
+    HAS_NUMPY = True
+except ImportError:
+    HAS_NUMPY = False
+
 
 class InfluenceEngine:
     def __init__(self, active_players, baseline_engine, merged_pair_ledger, all_games_stints=None):
@@ -37,8 +42,12 @@ class InfluenceEngine:
         
         # Allocate the M x M Normal Equation matrix directly (~4.8 MB for 1100 players)
         # A = X^T W X, b = X^T W y
-        A = np.zeros((total_cols, total_cols), dtype=np.float32)
-        b = np.zeros(total_cols, dtype=np.float32)
+        if HAS_NUMPY:
+            A = np.zeros((total_cols, total_cols), dtype=np.float32)
+            b = np.zeros(total_cols, dtype=np.float32)
+        else:
+            A = [[0.0] * total_cols for _ in range(total_cols)]
+            b = [0.0] * total_cols
 
         stint_count = 0
 
@@ -79,7 +88,7 @@ class InfluenceEngine:
                 b[col_i] += poss * val_i * home_ortg
                 w_val_i = poss * val_i
                 for col_j, val_j in active_h_off:
-                    A[col_i, col_j] += w_val_i * val_j
+                    A[col_i][col_j] += w_val_i * val_j
 
             # -------------------------------------------------------------
             # Sub-stint 2: Away Offense vs Home Defense
@@ -121,15 +130,37 @@ class InfluenceEngine:
         for i in range(1, total_cols):
             A[i, i] += LAMBDA_REG
 
-        # Solve (A + lambda*I) beta = b in 4.8MB RAM
-        try:
-            beta = np.linalg.solve(A, b)
-        except np.linalg.LinAlgError:
+        if HAS_NUMPY:
+            # Solve (A + lambda*I) beta = b in 4.8MB RAM
             try:
-                # Fallback to pseudo-inverse if singular
-                beta = np.linalg.lstsq(A, b, rcond=1e-4)[0]
-            except Exception:
-                beta = np.zeros(total_cols, dtype=np.float32)
+                beta = np.linalg.solve(A, b)
+            except np.linalg.LinAlgError:
+                try:
+                    beta = np.linalg.lstsq(A, b, rcond=1e-4)[0]
+                except Exception:
+                    beta = np.zeros(total_cols, dtype=np.float32)
+        else:
+            # Pure-Python Conjugate Gradient solver (zero numpy, ~2MB RAM)
+            beta = [0.0] * total_cols
+            r = [float(b[i]) for i in range(total_cols)]
+            p = list(r)
+            rsold = sum(ri * ri for ri in r)
+            for _ in range(60):
+                if rsold < 1e-8:
+                    break
+                Ap = [sum(float(A[i][j]) * p[j] for j in range(total_cols)) for i in range(total_cols)]
+                denom = sum(p[i] * Ap[i] for i in range(total_cols))
+                if abs(denom) < 1e-12:
+                    break
+                alpha = rsold / denom
+                for i in range(total_cols):
+                    beta[i] += alpha * p[i]
+                    r[i] -= alpha * Ap[i]
+                rsnew = sum(ri * ri for ri in r)
+                if rsnew < 1e-8:
+                    break
+                p = [r[i] + (rsnew / rsold) * p[i] for i in range(total_cols)]
+                rsold = rsnew
 
         # Extract genuine decomposed ORAPM and DRAPM for every player
         for aid in self.active_players.keys():
