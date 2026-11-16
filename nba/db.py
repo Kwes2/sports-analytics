@@ -1,6 +1,6 @@
 """
 db.py - SQLite schema initialization and atomic database operations for NBA tracking.
-Includes stint-level home and away rebound accumulation.
+Includes stint-level home and away rebound accumulation and exact free throw trip tracking.
 """
 
 import sqlite3
@@ -57,16 +57,18 @@ def init_db(db_path=DB_PATH):
             home_team_name TEXT,
             away_team_name TEXT,
             home_score INTEGER,
-            away_score INTEGER
+            away_score INTEGER,
+            is_overtime INTEGER DEFAULT 0
         );
     """)
 
-    # 3. Player Game Logs Table
+    # 3. Player Game Logs Table (includes exact PBP ft_trips)
     cur.execute("""
         CREATE TABLE IF NOT EXISTS player_game_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             player_id TEXT,
             game_id TEXT,
+            team_id TEXT,
             season_year INTEGER,
             season_type INTEGER,
             date TEXT,
@@ -86,6 +88,7 @@ def init_db(db_path=DB_PATH):
             fg3a INTEGER,
             ftm INTEGER,
             fta INTEGER,
+            ft_trips INTEGER DEFAULT 0,
             oreb INTEGER,
             dreb INTEGER
         );
@@ -123,7 +126,7 @@ def init_db(db_path=DB_PATH):
         );
     """)
 
-    # 6. Stints Table (with on-court home_reb and away_reb)
+    # 6. Stints Table (with on-court rebounds and separate offensive possessions)
     cur.execute("""
         CREATE TABLE IF NOT EXISTS stints (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -137,16 +140,27 @@ def init_db(db_path=DB_PATH):
             away_pts INTEGER,
             home_reb INTEGER,
             away_reb INTEGER,
+            home_poss REAL DEFAULT 0.0,
+            away_poss REAL DEFAULT 0.0,
             poss REAL
         );
     """)
 
-    # Migrate older table if missing rebound columns
-    try:
-        cur.execute("ALTER TABLE stints ADD COLUMN home_reb INTEGER DEFAULT 0;")
-        cur.execute("ALTER TABLE stints ADD COLUMN away_reb INTEGER DEFAULT 0;")
-    except sqlite3.OperationalError:
-        pass
+    # Migrations for existing database instances
+    migrations = [
+        "ALTER TABLE games ADD COLUMN is_overtime INTEGER DEFAULT 0;",
+        "ALTER TABLE player_game_logs ADD COLUMN team_id TEXT;",
+        "ALTER TABLE player_game_logs ADD COLUMN ft_trips INTEGER DEFAULT 0;",
+        "ALTER TABLE stints ADD COLUMN home_reb INTEGER DEFAULT 0;",
+        "ALTER TABLE stints ADD COLUMN away_reb INTEGER DEFAULT 0;",
+        "ALTER TABLE stints ADD COLUMN home_poss REAL DEFAULT 0.0;",
+        "ALTER TABLE stints ADD COLUMN away_poss REAL DEFAULT 0.0;"
+    ]
+    for sql in migrations:
+        try:
+            cur.execute(sql)
+        except sqlite3.OperationalError:
+            pass
 
     # High-Speed Indexes
     cur.execute("CREATE INDEX IF NOT EXISTS idx_games_filter ON games(season_year, season_type, date);")

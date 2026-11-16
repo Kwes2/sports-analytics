@@ -24,10 +24,12 @@ from shots import (
     compute_shot_quality_metrics,
     compute_three_point_zone_splits,
     classify_shot_distance,
-    classify_shot_granular
+    classify_shot_granular,
+    extract_shooter_id
 )
 from stats import (
     process_boxscore_players,
+    extract_player_ft_trips,
     extract_detailed_assists_from_plays,
     compute_assist_connection_metrics,
     compute_player_advanced_metrics,
@@ -175,10 +177,12 @@ def main():
 
         db_games_rows.append((
             event_id, season_year, season_type,
-            date_str, home_id, away_id, home_name, away_name, home_score, away_score
+            date_str, home_id, away_id, home_name, away_name, home_score, away_score,
+            1 if is_game_ot else 0
         ))
 
         team_shots, game_player_shots, game_player_granular = process_game_shots(plays, home_id, away_id)
+        game_ft_trips = extract_player_ft_trips(plays)
 
         # Fallback for cached files without raw play-by-play
         if not game_players and "teams" in data:
@@ -228,7 +232,7 @@ def main():
             continue
 
         game_team_rows, player_events = process_boxscore_players(
-            game_players, home_abbrev, away_abbrev, home_score, away_score, date_str, position_map
+            game_players, home_abbrev, away_abbrev, home_score, away_score, date_str, position_map, game_ft_trips=game_ft_trips
         )
 
         game_assists = extract_detailed_assists_from_plays(plays)
@@ -251,21 +255,21 @@ def main():
             stint_tracker.commit_stint(merged_pair_ledger, game_player_stints, game_stints_collector, event_id, date_str)
 
             for s in game_stints_collector:
+                # Format: (event_id, date_str, home_lineup, away_lineup, home_pts, away_pts, home_reb, away_reb, home_poss, away_poss, poss)
+                eid_s, d_s, h_line, a_line, h_pts, a_pts, h_reb, a_reb, h_poss, a_poss, poss = s
                 db_stints_rows.append((
-                    s[0], season_year, season_type, s[1], s[2], s[3], s[4], s[5],
-                    stint_tracker.home_reb_stint, stint_tracker.away_reb_stint, s[6]
+                    eid_s, season_year, season_type, d_s, h_line, a_line, h_pts, a_pts,
+                    h_reb, a_reb, h_poss, a_poss, poss
                 ))
                 # Only feed stints into RAPM if they belong to current season
                 if season_year == CURRENT_SEASON_YEAR:
-                    poss = s[6]
-                    h_pts = s[4]
-                    a_pts = s[5]
-                    
                     all_games_stints.append({
-                        "home_lineup": json.loads(s[2]),
-                        "away_lineup": json.loads(s[3]),
+                        "home_lineup": json.loads(h_line),
+                        "away_lineup": json.loads(a_line),
                         "home_pts": h_pts,
                         "away_pts": a_pts,
+                        "home_poss": h_poss,
+                        "away_poss": a_poss,
                         "poss": poss
                     })
                     
@@ -292,15 +296,18 @@ def main():
         for play in plays:
             coord = play.get("coordinate")
             text = play.get("text", "")
-            is_shooting = play.get("scoringPlay", False)
+            text_lower = text.lower()
+            is_shooting = play.get("scoringPlay", False) or play.get("shootingPlay", False)
 
-            if coord and ("x" in coord and "y" in coord) and (is_shooting or "shot" in text.lower() or "jumper" in text.lower() or "layup" in text.lower() or "dunk" in text.lower()):
+            if coord and ("x" in coord and "y" in coord) and "free throw" not in text_lower and (
+                is_shooting or "shot" in text_lower or "jumper" in text_lower or "layup" in text_lower or "dunk" in text_lower
+            ):
                 cx, cy = coord["x"], coord["y"]
-                is_three = ("three point" in text.lower() or "3pt" in text.lower())
+                is_three = ("three point" in text_lower or "3pt" in text_lower or "3-pt" in text_lower or play.get("scoreValue") == 3)
                 z = classify_shot_distance(cx, cy)
                 gz = classify_shot_granular(cx, cy, is_three)
-                sh_id = str(play.get("participants", [{}])[0].get("athlete", {}).get("id", ""))
-                is_made = 1 if (play.get("scoringPlay") and "missed" not in text.lower()) else 0
+                sh_id = extract_shooter_id(play)
+                is_made = 1 if (play.get("scoringPlay") and "missed" not in text_lower and "blocks" not in text_lower) else 0
                 val = 3 if is_three else 2
 
                 if sh_id:
@@ -352,7 +359,7 @@ def main():
                         "player_id": aid, "player": "Unknown", "team": "", "team_id": "", "team_abbrev": "", "pos": "-",
                         "gp": 0, "gs": 0, "tot_min": 0.0, "tot_pts": 0, "tot_reb": 0, "tot_ast": 0, "tot_stl": 0, "tot_blk": 0,
                         "tot_to": 0, "tot_fgm": 0, "tot_fga": 0, "tot_fg3m": 0, "tot_fg3a": 0, "tot_ftm": 0, "tot_fta": 0,
-                        "tot_oreb": 0, "tot_dreb": 0, "tot_pf": 0, "tot_plus_minus": 0, "game_logs": [],
+                        "tot_ft_trips": 0, "tot_oreb": 0, "tot_dreb": 0, "tot_pf": 0, "tot_plus_minus": 0, "game_logs": [],
                         "zone_shots": init_zone_dict(), "granular_shots": init_granular_dict()
                     }
                 for z in ZONES:
@@ -365,8 +372,8 @@ def main():
                         players[aid]["granular_shots"][gz]["fga"] += g_zones[gz]["fga"]
                         players[aid]["granular_shots"][gz]["fgm"] += g_zones[gz]["fgm"]
                         players[aid]["granular_shots"][gz]["fg3m"] += g_zones[gz]["fg3m"]
-                        players[aid]["granular_shots"][gz]["ast_fgm"] += g_zones.get("ast_fgm", 0)
-                        players[aid]["granular_shots"][gz]["ast_fg3m"] += g_zones.get("ast_fg3m", 0)
+                        players[aid]["granular_shots"][gz]["ast_fgm"] += g_zones[gz].get("ast_fgm", 0)
+                        players[aid]["granular_shots"][gz]["ast_fg3m"] += g_zones[gz].get("ast_fg3m", 0)
 
                         league_granular_shots[gz]["fga"] += g_zones[gz]["fga"]
                         league_granular_shots[gz]["fgm"] += g_zones[gz]["fgm"]
@@ -382,7 +389,7 @@ def main():
                         "player_id": aid, "player": ev["player"], "team": ev["team"], "team_id": ev["team_id"],
                         "team_abbrev": ev["team_abbrev"], "pos": ev["pos"], "gp": 0, "gs": 0, "tot_min": 0.0, "tot_pts": 0,
                         "tot_reb": 0, "tot_ast": 0, "tot_stl": 0, "tot_blk": 0, "tot_to": 0, "tot_fgm": 0, "tot_fga": 0,
-                        "tot_fg3m": 0, "tot_fg3a": 0, "tot_ftm": 0, "tot_fta": 0, "tot_oreb": 0, "tot_dreb": 0, "tot_pf": 0,
+                        "tot_fg3m": 0, "tot_fg3a": 0, "tot_ftm": 0, "tot_fta": 0, "tot_ft_trips": 0, "tot_oreb": 0, "tot_dreb": 0, "tot_pf": 0,
                         "tot_plus_minus": 0, "game_logs": [], "zone_shots": init_zone_dict(), "granular_shots": init_granular_dict()
                     }
 
@@ -408,6 +415,7 @@ def main():
                 p["tot_fg3a"] += ev["fg3a"]
                 p["tot_ftm"] += ev["ftm"]
                 p["tot_fta"] += ev["fta"]
+                p["tot_ft_trips"] += ev.get("ft_trips", 0)
                 p["tot_oreb"] += ev["oreb"]
                 p["tot_dreb"] += ev["dreb"]
                 p["tot_pf"] += ev["pf"]
@@ -453,9 +461,9 @@ def main():
             })
 
             db_player_logs_rows.append((
-                aid, event_id, season_year, season_type, date_str, 1 if ev["is_starter"] else 0, ev["minutes"],
+                aid, event_id, ev["team_id"], season_year, season_type, date_str, 1 if ev["is_starter"] else 0, ev["minutes"],
                 ev["pts"], ev["reb"], ev["ast"], ev["stl"], ev["blk"], ev["to"], ev["pf"], ev["plus_minus"],
-                ev["fgm"], ev["fga"], ev["fg3m"], ev["fg3a"], ev["ftm"], ev["fta"], ev["oreb"], ev["dreb"]
+                ev["fgm"], ev["fga"], ev["fg3m"], ev["fg3a"], ev["ftm"], ev["fta"], ev.get("ft_trips", 0), ev["oreb"], ev["dreb"]
             ))
 
         game_four_factors = [
@@ -515,12 +523,12 @@ def main():
 
         bulk_insert(DB_PATH, "games", [
             "game_id", "season_year", "season_type", "date", "home_team_id", "away_team_id",
-            "home_team_name", "away_team_name", "home_score", "away_score"
+            "home_team_name", "away_team_name", "home_score", "away_score", "is_overtime"
         ], db_games_rows)
 
         bulk_insert(DB_PATH, "player_game_logs", [
-            "player_id", "game_id", "season_year", "season_type", "date", "is_starter", "minutes", "pts", "reb", "ast", "stl", "blk", "to_val", "pf",
-            "plus_minus", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "oreb", "dreb"
+            "player_id", "game_id", "team_id", "season_year", "season_type", "date", "is_starter", "minutes", "pts", "reb", "ast", "stl", "blk", "to_val", "pf",
+            "plus_minus", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "ft_trips", "oreb", "dreb"
         ], db_player_logs_rows)
 
         bulk_insert(DB_PATH, "shots", [
@@ -532,7 +540,8 @@ def main():
         ], db_assisted_rows)
 
         bulk_insert(DB_PATH, "stints", [
-            "game_id", "season_year", "season_type", "date", "home_lineup", "away_lineup", "home_pts", "away_pts", "home_reb", "away_reb", "poss"
+            "game_id", "season_year", "season_type", "date", "home_lineup", "away_lineup",
+            "home_pts", "away_pts", "home_reb", "away_reb", "home_poss", "away_poss", "poss"
         ], db_stints_rows)
 
         optimize_db(DB_PATH)
@@ -668,7 +677,8 @@ def main():
             p_on_court["pts_against"] += st.get("pts_against", 0)
             p_on_court["poss"] += st.get("poss", 0.0)
             
-        used_plays = p["tot_fga"] + 0.44 * p["tot_fta"] + p["tot_to"]
+        effective_ft_poss = p.get("tot_ft_trips", 0) if p.get("tot_ft_trips", 0) > 0 else (0.44 * p["tot_fta"])
+        used_plays = p["tot_fga"] + effective_ft_poss + p["tot_to"]
         adv["usg_pct"] = round((used_plays / p_on_court["poss"]) * 100.0, 1) if p_on_court["poss"] > 0 else 0.0
         adv["poss_pg"] = round(p_on_court["poss"] / p["gp"], 1) if p["gp"] > 0 else 0.0
 
@@ -713,10 +723,16 @@ def main():
     league_ftm_tot = sum(p["averages"]["ftm_pg"] * p["averages"]["gp"] for p in active_players.values())
     league_true_ft_pct = round((league_ftm_tot / league_fta_tot) * 100.0, 1) if league_fta_tot > 0 else 78.0
 
+    tot_ast_season = len(all_season_assisted_plays)
+    tot_pts_season_ast = sum(e["val"] for e in all_season_assisted_plays)
+    league_true_pts_per_ast = round(tot_pts_season_ast / tot_ast_season, 2) if tot_ast_season > 0 else 2.30
+
     for aid, p in active_players.items():
         p_events = all_passer_events_map.get(aid, [])
         gp = p["averages"]["gp"]
-        metrics = compute_assist_connection_metrics(p_events, league_avg_fg, active_players)
+        metrics = compute_assist_connection_metrics(
+            p_events, league_avg_fg, active_players, league_avg_pts_per_ast=league_true_pts_per_ast
+        )
 
         if metrics:
             pts_created_pg = round(metrics["pts_created"] / gp, 1) if gp > 0 else 0.0
@@ -803,15 +819,16 @@ def main():
         }
         
         min_pg = combined.get("min_pg", 0.0)
+        poss_pg = combined.get("poss_pg", 0.0) or (min_pg * 2.0)
         target_p36_dict = {}
         target_p100_dict = {}
         
         for k in stat_keys:
             v = combined.get(k, 0.0)
-            is_counting = k.endswith("_pg") or k in ["pts", "reb", "ast", "stl", "blk", "fga", "fgm"]
+            is_counting = (k.endswith("_pg") and k != "min_pg") or k in ["pts", "reb", "ast", "stl", "blk", "fga", "fgm"]
             if is_counting and min_pg > 0:
                 target_p36_dict[k] = v * (36.0 / min_pg)
-                target_p100_dict[k] = v * (100.0 / (min_pg * 2.0))
+                target_p100_dict[k] = v * (100.0 / poss_pg) if poss_pg > 0 else v
             else:
                 target_p36_dict[k] = v
                 target_p100_dict[k] = v
@@ -996,7 +1013,9 @@ def main():
 
         assist_network_rows = []
         for (passer_id, scorer_id), ev_list in duo_events.items():
-            metrics = compute_assist_connection_metrics(ev_list, league_avg_fg, active_players)
+            metrics = compute_assist_connection_metrics(
+                ev_list, league_avg_fg, active_players, league_avg_pts_per_ast=league_true_pts_per_ast
+            )
             p_name = player_names_map.get(passer_id, f"Player {passer_id}")
             s_name = player_names_map.get(scorer_id, f"Player {scorer_id}")
             t_share = round(metrics["assists"] / tot_team_assists * 100, 1) if tot_team_assists > 0 else 0.0

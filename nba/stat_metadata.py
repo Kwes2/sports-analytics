@@ -201,7 +201,7 @@ STAT_METADATA = {
     "ts_pct": {
         "name": "True Shooting %",
         "category": "Advanced",
-        "tooltip": "Scoring efficiency measure taking 2s, 3s, and FTs into account: PTS / (2 * (FGA + 0.44 * FTA))",
+        "tooltip": "Scoring efficiency measure: PTS / (2 * (FGA + FT_Trips)), using exact possession-ending free throw trips from play-by-play",
         "format": "pct1",
         "higher_is_better": True
     },
@@ -215,14 +215,14 @@ STAT_METADATA = {
     "usg_pct": {
         "name": "Usage Rate %",
         "category": "Advanced",
-        "tooltip": "Estimate of the percentage of team plays used by a player while on the floor",
+        "tooltip": "Exact percentage of team plays used by a player while on court: (FGA + FT_Trips + Turnovers) / On-Court Possessions",
         "format": "pct1",
         "higher_is_better": True
     },
     "tov_pct": {
         "name": "Turnover Rate %",
         "category": "Advanced",
-        "tooltip": "Turnovers committed per 100 individual offensive plays used",
+        "tooltip": "Turnovers committed per 100 individual offensive plays used: TO / (FGA + FT_Trips + TO)",
         "format": "pct1",
         "higher_is_better": False
     },
@@ -264,7 +264,7 @@ STAT_METADATA = {
     "per": {
         "name": "Player Efficiency Rating (PER)",
         "category": "Advanced",
-        "tooltip": "Per-minute statistical production rating scaled to a league average of 15.0",
+        "tooltip": "Per-minute statistical production rating scaled to a league average of ~15.0",
         "format": "float1",
         "higher_is_better": True
     },
@@ -406,9 +406,9 @@ STAT_METADATA = {
         "higher_is_better": True
     },
     "three_fg_pct": {
-        "name": "Perimeter / 3PT FG % (14+ ft)",
+        "name": "Long-Range / Perimeter FG % (14+ ft)",
         "category": "Shooting",
-        "tooltip": "Field goal percentage on long-range attempts (14+ feet and 3PT)",
+        "tooltip": "Field goal percentage on all long-range attempts (14+ feet including 3PT)",
         "format": "pct1",
         "higher_is_better": True
     },
@@ -447,7 +447,7 @@ STAT_METADATA = {
     "xprf_pg": {
         "name": "Expected Points Responsible For (xPRF)",
         "category": "Passing",
-        "tooltip": "Expected total points generated from volume: (FGA * xFG%) + (3PA * x3P%) + (FTA * xFT%) + Expected Assist Points per game",
+        "tooltip": "Expected total points generated from volume: (FGA * xFG%) + (FTA * xFT%) + Expected Assist Points per game",
         "format": "float1",
         "higher_is_better": True
     },
@@ -475,14 +475,14 @@ STAT_METADATA = {
     "xpts_per_ast": {
         "name": "Expected Points Per Assist",
         "category": "Passing",
-        "tooltip": "Baseline points expected per assist given the shooting zones of targets",
+        "tooltip": "League baseline points expected per credited assist (~2.30)",
         "format": "float2",
         "higher_is_better": True
     },
     "paoe": {
         "name": "Points Per Assist Over Expected (PAOE)",
         "category": "Passing",
-        "tooltip": "Points per assist minus expected points per assist (shot-creation quality added)",
+        "tooltip": "Points per assist minus league baseline points per assist (~2.30)",
         "format": "float2",
         "higher_is_better": True
     },

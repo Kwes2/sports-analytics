@@ -41,6 +41,11 @@ def determine_season_type(event, comp):
     if "preseason" in desc or "preseason" in name or "summer" in desc or "summer" in name:
         return None
 
+    if "play-in" in desc or "play-in" in name:
+        return 5
+    if "playoff" in desc or "postseason" in name or "playoff" in name:
+        return 3
+
     date_str = event.get("date", "")[:10]
     if date_str:
         try:
@@ -48,16 +53,11 @@ def determine_season_type(event, comp):
             # Discard July, August, September, and early October (preseason)
             if dt.month in [7, 8, 9] or (dt.month == 10 and dt.day < 18):
                 return None
-            # Playoffs generally run mid-April to June
-            if dt.month in [5, 6] or (dt.month == 4 and dt.day >= 18):
+            # Playoffs generally run late-April to June
+            if dt.month in [5, 6] or (dt.month == 4 and dt.day >= 20):
                 return 3
         except Exception:
             pass
-
-    if "playoff" in desc or "postseason" in name or "playoff" in name:
-        return 3
-    if "play-in" in desc or "play-in" in name:
-        return 5
 
     return 2
 

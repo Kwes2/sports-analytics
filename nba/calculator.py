@@ -52,10 +52,14 @@ def search_player_game_performances(filters=None, db_path=DB_PATH):
 
     query = """
         SELECT 
-            l.player_id, p.player_name, p.pos, p.team_abbrev, p.team_id, l.date, l.game_id,
+            l.player_id, p.player_name, p.pos, p.team_abbrev,
+            COALESCE(l.team_id, p.team_id) as team_id,
+            l.date, l.game_id,
             l.is_starter, l.minutes, l.pts, l.reb, l.ast, l.stl, l.blk, l.to_val as to_count, l.pf,
-            l.plus_minus, l.fgm, l.fga, l.fg3m, l.fg3a, l.ftm, l.fta, l.oreb, l.dreb,
-            g.home_team_name, g.away_team_name, g.home_score, g.away_score
+            l.plus_minus, l.fgm, l.fga, l.fg3m, l.fg3a, l.ftm, l.fta, COALESCE(l.ft_trips, 0) as ft_trips,
+            l.oreb, l.dreb,
+            g.home_team_id, g.away_team_id, g.home_team_name, g.away_team_name,
+            g.home_score, g.away_score, COALESCE(g.is_overtime, 0) as is_overtime
         FROM player_game_logs l
         JOIN players p ON l.player_id = p.player_id
         JOIN games g ON l.game_id = g.game_id
@@ -106,13 +110,15 @@ def search_player_game_performances(filters=None, db_path=DB_PATH):
     target_res = filters.get("result", "").strip().upper()
 
     for r in rows:
-        is_home = (r["team_abbrev"] in r["home_team_name"] or r["team_id"] in r["home_team_name"])
+        player_team_id = str(r["team_id"])
+        home_team_id = str(r["home_team_id"])
+        is_home = (player_team_id == home_team_id)
+
         home_score = r["home_score"]
         away_score = r["away_score"]
 
         is_win = (home_score > away_score) if is_home else (away_score > home_score)
-        tot_pts = home_score + away_score
-        is_ot = (tot_pts >= 235 and abs(home_score - away_score) <= 8 and (home_score >= 115 and away_score >= 115))
+        is_ot = bool(r["is_overtime"])
 
         token = ("OT-W" if is_win else "OT-L") if is_ot else ("W" if is_win else "L")
 
@@ -136,6 +142,9 @@ def search_player_game_performances(filters=None, db_path=DB_PATH):
         fg3m = r["fg3m"]
         fta = r["fta"]
         ftm = r["ftm"]
+        ft_trips = r["ft_trips"]
+        effective_ft_poss = ft_trips if ft_trips > 0 else (0.44 * fta)
+
         pts = r["pts"]
         oreb = r["oreb"]
         dreb = r["dreb"]
@@ -148,7 +157,8 @@ def search_player_game_performances(filters=None, db_path=DB_PATH):
         fg_pct = round(fgm / fga * 100, 1) if fga > 0 else 0.0
         fg3_pct = round(fg3m / fg3a * 100, 1) if fg3a > 0 else 0.0
         ft_pct = round(ftm / fta * 100, 1) if fta > 0 else 0.0
-        ts_pct = round(pts / (2 * (fga + 0.44 * fta)) * 100, 1) if (fga + 0.44 * fta) > 0 else 0.0
+        ts_denom = 2 * (fga + effective_ft_poss)
+        ts_pct = round((pts / ts_denom) * 100, 1) if ts_denom > 0 else 0.0
         gmsc = round(
             pts + 0.4 * fgm - 0.7 * fga - 0.4 * (fta - ftm) + 0.7 * oreb + 0.3 * dreb + stl + 0.7 * ast + 0.7 * blk - 0.4 * pf - to_cnt,
             1
@@ -204,15 +214,22 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
         where_clauses.append("l.date BETWEEN ? AND ?")
         params.extend([start_date, end_date])
     elif season_years:
-        sy = season_years[0]
-        if sy in SEASON_DATE_BOUNDS:
+        bounded = [sy for sy in season_years if sy in SEASON_DATE_BOUNDS]
+        unbounded = [sy for sy in season_years if sy not in SEASON_DATE_BOUNDS]
+
+        season_parts = []
+        for sy in bounded:
             b_start, b_end = SEASON_DATE_BOUNDS[sy]
-            where_clauses.append("l.date BETWEEN ? AND ?")
+            season_parts.append("l.date BETWEEN ? AND ?")
             params.extend([b_start, b_end])
-        else:
-            placeholders = ",".join(["?"] * len(season_years))
-            where_clauses.append(f"l.season_year IN ({placeholders})")
-            params.extend(season_years)
+
+        if unbounded:
+            placeholders = ",".join(["?"] * len(unbounded))
+            season_parts.append(f"l.season_year IN ({placeholders})")
+            params.extend(unbounded)
+
+        if season_parts:
+            where_clauses.append("(" + " OR ".join(season_parts) + ")")
 
     if season_types:
         placeholders = ",".join(["?"] * len(season_types))
@@ -223,7 +240,9 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
 
     cur.execute(f"""
         SELECT 
-            l.player_id, p.player_name, p.team_id, p.team_abbrev, p.pos,
+            l.player_id, p.player_name,
+            COALESCE(l.team_id, p.team_id) as team_id,
+            p.team_abbrev, p.pos,
             COUNT(*) as gp,
             SUM(l.is_starter) as gs,
             SUM(l.minutes) as tot_min,
@@ -241,6 +260,7 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
             SUM(l.fg3a) as tot_fg3a,
             SUM(l.ftm) as tot_ftm,
             SUM(l.fta) as tot_fta,
+            SUM(COALESCE(l.ft_trips, 0)) as tot_ft_trips,
             SUM(l.oreb) as tot_oreb,
             SUM(l.dreb) as tot_dreb
         FROM player_game_logs l
@@ -254,10 +274,28 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
         conn.close()
         return []
 
-    team_reb_totals = {}
-    for r in log_rows:
-        tid = r["team_id"]
-        team_reb_totals[tid] = team_reb_totals.get(tid, 0) + r["tot_reb"]
+    # Accurate per-game team totals specifically in games the player played (Phase 3)
+    # Convert sqlite3.Row to standard dict so .get() is fully supported
+    cur.execute(f"""
+        SELECT 
+            l.player_id,
+            SUM(g_rebs.game_team_reb) as player_games_team_reb,
+            SUM(g_pts.game_team_pts) as player_games_team_pts
+        FROM player_game_logs l
+        JOIN (
+            SELECT game_id, team_id, SUM(reb) as game_team_reb
+            FROM player_game_logs
+            GROUP BY game_id, team_id
+        ) g_rebs ON l.game_id = g_rebs.game_id AND l.team_id = g_rebs.team_id
+        JOIN (
+            SELECT game_id, team_id, SUM(pts) as game_team_pts
+            FROM player_game_logs
+            GROUP BY game_id, team_id
+        ) g_pts ON l.game_id = g_pts.game_id AND l.team_id = g_pts.team_id
+        {where_str}
+        GROUP BY l.player_id
+    """, list(params))
+    player_team_context = {str(r["player_id"]): dict(r) for r in cur.fetchall()}
 
     # Query Granular Shots
     shot_where = where_str.replace("l.date", "date").replace("l.season_year", "season_year").replace("l.season_type", "season_type")
@@ -333,7 +371,7 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
             league_zone_totals[z]["fgm"] += fgm
 
     league_zone_avg_fg = {
-        z: round(league_zone_totals[z]["fgm"] / league_zone_totals[z]["fga"] * 100, 1) if league_zone_totals[z]["fga"] > 0 else 0.0
+        z: round(league_zone_totals[z]["fgm"] / league_zone_totals[z]["fga"] * 100, 1) if league_zone_totals[z]["fga"] > 0 else 50.0
         for z in ZONES
     }
 
@@ -347,12 +385,14 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
 
     player_assists = {}
     player_received_assists = {}
+    tot_window_assisted_pts = 0
 
     for ar in assist_rows:
         pid = ar["passer_id"]
         sid = ar["scorer_id"]
         v = ar["val"]
         z = ar["zone"]
+        tot_window_assisted_pts += v
 
         if pid not in player_assists:
             player_assists[pid] = []
@@ -364,11 +404,18 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
         if v == 3:
             player_received_assists[sid]["ast_3p_makes"] += 1
 
+    tot_window_assists = len(assist_rows)
+    league_true_pts_per_ast = round(tot_window_assisted_pts / tot_window_assists, 2) if tot_window_assists > 0 else 2.30
+
     # Lineup Stints Query
     stint_where = where_str.replace("l.", "s.")
     cur.execute(f"""
-        SELECT g.home_team_id, g.away_team_id, s.home_lineup, s.away_lineup, s.home_pts, s.away_pts, 
-               COALESCE(s.home_reb, 0) as home_reb, COALESCE(s.away_reb, 0) as away_reb, s.poss
+        SELECT g.home_team_id, g.away_team_id, s.home_lineup, s.away_lineup,
+               s.home_pts, s.away_pts,
+               COALESCE(s.home_reb, 0) as home_reb, COALESCE(s.away_reb, 0) as away_reb,
+               COALESCE(s.home_poss, s.poss) as home_poss,
+               COALESCE(s.away_poss, s.poss) as away_poss,
+               s.poss
         FROM stints s
         JOIN games g ON s.game_id = g.game_id
         {stint_where}
@@ -387,15 +434,19 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
         h_reb = sr["home_reb"]
         a_reb = sr["away_reb"]
         stint_avail_reb = h_reb + a_reb
+        h_poss = sr["home_poss"]
+        a_poss = sr["away_poss"]
         poss = sr["poss"]
-        h_tid = sr["home_team_id"]
-        a_tid = sr["away_team_id"]
+        h_tid = str(sr["home_team_id"])
+        a_tid = str(sr["away_team_id"])
 
         valid_stints.append({
             "home_lineup": h_lineup,
             "away_lineup": a_lineup,
             "home_pts": h_pts,
             "away_pts": a_pts,
+            "home_poss": h_poss,
+            "away_poss": a_poss,
             "poss": poss
         })
 
@@ -413,36 +464,37 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
         team_totals[a_tid]["poss"] += poss
 
         for hp in h_lineup:
-            if hp not in player_on_court:
-                player_on_court[hp] = {"pts_for": 0, "pts_against": 0, "poss": 0.0, "avail_reb": 0}
-            player_on_court[hp]["pts_for"] += h_pts
-            player_on_court[hp]["pts_against"] += a_pts
-            player_on_court[hp]["poss"] += poss
-            player_on_court[hp]["avail_reb"] += stint_avail_reb
+            pid = str(hp)
+            if pid not in player_on_court:
+                player_on_court[pid] = {"pts_for": 0, "pts_against": 0, "poss": 0.0, "avail_reb": 0}
+            player_on_court[pid]["pts_for"] += h_pts
+            player_on_court[pid]["pts_against"] += a_pts
+            player_on_court[pid]["poss"] += poss
+            player_on_court[pid]["avail_reb"] += stint_avail_reb
 
         for ap in a_lineup:
-            if ap not in player_on_court:
-                player_on_court[ap] = {"pts_for": 0, "pts_against": 0, "poss": 0.0, "avail_reb": 0}
-            player_on_court[ap]["pts_for"] += a_pts
-            player_on_court[ap]["pts_against"] += h_pts
-            player_on_court[ap]["poss"] += poss
-            player_on_court[ap]["avail_reb"] += stint_avail_reb
+            pid = str(ap)
+            if pid not in player_on_court:
+                player_on_court[pid] = {"pts_for": 0, "pts_against": 0, "poss": 0.0, "avail_reb": 0}
+            player_on_court[pid]["pts_for"] += a_pts
+            player_on_court[pid]["pts_against"] += h_pts
+            player_on_court[pid]["poss"] += poss
+            player_on_court[pid]["avail_reb"] += stint_avail_reb
 
     conn.close()
 
-    # Dynamically establish true league FT% for xPRF rather than hardcoding
     league_total_fta = sum(r["tot_fta"] for r in log_rows)
     league_total_ftm = sum(r["tot_ftm"] for r in log_rows)
     league_avg_ft_pct = round((league_total_ftm / league_total_fta) * 100.0, 1) if league_total_fta > 0 else 78.0
 
-    # Streaming Normal Equation RAPM (constant 4.8MB footprint, zero OOM)
-    active_players_dict = {r["player_id"]: None for r in log_rows}
+    # Streaming Normal Equation RAPM
+    active_players_dict = {str(r["player_id"]): None for r in log_rows}
     influence_engine = InfluenceEngine(active_players_dict, DummyBaselineEngine(), None, all_games_stints=valid_stints)
     influence_results = influence_engine.attr
 
     output_rows = []
     for r in log_rows:
-        aid = r["player_id"]
+        aid = str(r["player_id"])
         gp = r["gp"]
         min_pg = round(r["tot_min"] / gp, 1) if gp > 0 else 0.0
         pts_pg = round(r["tot_pts"] / gp, 1) if gp > 0 else 0.0
@@ -465,28 +517,34 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
         fta = r["tot_fta"]
         ftm = r["tot_ftm"]
         ft_pct = round(ftm / fta * 100, 1) if fta > 0 else 0.0
+        ft_trips = r["tot_ft_trips"]
+        effective_ft_poss = ft_trips if ft_trips > 0 else (0.44 * fta)
 
         p_struct = {
             "gp": gp, "tot_min": r["tot_min"], "tot_pts": r["tot_pts"], "tot_reb": r["tot_reb"],
             "tot_ast": r["tot_ast"], "tot_stl": r["tot_stl"], "tot_blk": r["tot_blk"], "tot_to": r["tot_to"],
             "tot_pf": r["tot_pf"], "tot_fga": fga, "tot_fgm": fgm, "tot_fg3a": fg3a, "tot_fg3m": fg3m,
-            "tot_fta": fta, "tot_ftm": ftm, "tot_oreb": r["tot_oreb"], "tot_dreb": r["tot_dreb"]
+            "tot_fta": fta, "tot_ftm": ftm, "tot_ft_trips": ft_trips, "tot_oreb": r["tot_oreb"], "tot_dreb": r["tot_dreb"]
         }
 
         adv = compute_player_advanced_metrics(p_struct)
         p_stint_data = player_on_court.get(aid, {})
         on_court_poss = p_stint_data.get("poss", 0.0)
-        
-        # 1. Exact True Usage Rate & Exact Possessions Per Game
-        used_plays = fga + 0.44 * fta + r["tot_to"]
+
+        # Usage & Possession rates using exact play-by-play possessions
+        used_plays = fga + effective_ft_poss + r["tot_to"]
         adv["usg_pct"] = round((used_plays / on_court_poss) * 100.0, 1) if on_court_poss > 0 else 0.0
         adv["poss_pg"] = round(on_court_poss / gp, 1) if gp > 0 else 0.0
-        
-        # 2. Team Rebound Share %
-        t_total_reb = team_reb_totals.get(r["team_id"], 0)
-        team_reb_share = round((r["tot_reb"] / t_total_reb * 100.0), 1) if t_total_reb > 0 else 0.0
 
-        # 3. Empirical On-Court Available Rebound %
+        # Authentic Team Rebound Share: In the exact games the player played (Phase 3)
+        p_ctx = player_team_context.get(aid, {})
+        p_game_team_rebs = p_ctx.get("player_games_team_reb", 0) if p_ctx else 0
+        if p_game_team_rebs > 0:
+            team_reb_share = round((r["tot_reb"] / p_game_team_rebs * 100.0), 1)
+        else:
+            team_reb_share = 0.0
+
+        # Empirical On-Court Available Rebound %
         true_avail_on_court = p_stint_data.get("avail_reb", 0)
         if true_avail_on_court > 0:
             on_court_reb_pct = round((r["tot_reb"] / true_avail_on_court * 100.0), 1)
@@ -497,7 +555,7 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
         adv["team_reb_share"] = team_reb_share
         adv["on_court_reb_pct"] = on_court_reb_pct
 
-        # 3. Assisted vs Unassisted Splits from DB
+        # Assisted vs Unassisted Splits
         rec = player_received_assists.get(aid, {"tot_ast_makes": 0, "ast_3p_makes": 0})
         tot_ast_makes = rec["tot_ast_makes"]
         ast_3p_makes = rec["ast_3p_makes"]
@@ -515,25 +573,35 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
             "unast_3p_pct": unast_3p_pct
         }
 
-        on_off = compute_on_off_metrics(player_on_court.get(aid, {}), team_totals.get(r["team_id"], {}))
+        t_id = str(r["team_id"])
+        on_off = compute_on_off_metrics(player_on_court.get(aid, {}), team_totals.get(t_id, {}))
         p_gz = player_granular.get(aid, {z: {"fga": 0, "fgm": 0, "fg3m": 0} for z in GRANULAR_ZONES})
         sq_metrics = compute_shot_quality_metrics(p_gz, league_granular_efg, fta, fga)
         three_splits = compute_three_point_zone_splits(p_gz, gp)
 
+        # Assist connection & PRF metrics
         ev_list = player_assists.get(aid, [])
         tot_ast_ct = len(ev_list)
         pts_created = sum(e["val"] for e in ev_list)
         pts_created_pg = round(pts_created / gp, 1) if gp > 0 else 0.0
         pts_per_ast = round(pts_created / tot_ast_ct, 2) if tot_ast_ct > 0 else 0.0
 
-        tot_xpts = sum(e["val"] * (league_zone_avg_fg.get(e["zone"], 50.0) / 100.0) for e in ev_list)
-        xpts_per_ast = round(tot_xpts / tot_ast_ct, 2) if tot_ast_ct > 0 else 0.0
+        xpts_per_ast = round(league_true_pts_per_ast, 2)
+        tot_xpts = tot_ast_ct * league_true_pts_per_ast
         paoe = round(pts_per_ast - xpts_per_ast, 2) if tot_ast_ct > 0 else 0.0
         points_added_pg = round((pts_created - tot_xpts) / gp, 2) if gp > 0 else 0.0
         rim_ast_pct = round(sum(1 for e in ev_list if e["zone"] == "0-4 ft") / tot_ast_ct * 100, 1) if tot_ast_ct > 0 else 0.0
         three_ast_pct = round(sum(1 for e in ev_list if e["val"] == 3) / tot_ast_ct * 100, 1) if tot_ast_ct > 0 else 0.0
 
         prf_pg = round(pts_pg + pts_created_pg, 1)
+
+        # % of Team PRF across games player actually played (Phase 3)
+        p_game_team_pts = p_ctx.get("player_games_team_pts", 0) if p_ctx else 0
+        if p_game_team_pts > 0:
+            team_pts_pg = p_game_team_pts / gp
+            pct_team_prf = round((prf_pg / team_pts_pg) * 100.0, 1)
+        else:
+            pct_team_prf = 0.0
 
         xprf_data = compute_xprf_metrics(
             fga=fga,
@@ -559,7 +627,7 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
 
         output_rows.append({
             "player_id": aid, "player": r["player_name"], "team": r["team_abbrev"], "team_id": r["team_id"], "pos": r["pos"],
-            "gp": gp, "gs": r["gs"], "min_pg": min_pg, "pts_pg": pts_pg, "prf_pg": prf_pg,
+            "gp": gp, "gs": r["gs"], "min_pg": min_pg, "pts_pg": pts_pg, "prf_pg": prf_pg, "pct_team_prf": pct_team_prf,
             "reb_pg": reb_pg, "ast_pg": ast_pg, "stl_pg": stl_pg, "blk_pg": blk_pg, "to_pg": to_pg, "pf_pg": pf_pg,
             "plus_minus_pg": plus_minus_pg, "fgm_pg": round(fgm / gp, 1) if gp > 0 else 0.0, "fga_pg": round(fga / gp, 1) if gp > 0 else 0.0,
             "fg_pct": fg_pct, "fg3m_pg": round(fg3m / gp, 1) if gp > 0 else 0.0, "fg3a_pg": round(fg3a / gp, 1) if gp > 0 else 0.0,
@@ -577,7 +645,6 @@ def compute_window_player_stats(start_date=None, end_date=None, season_years=Non
 
 
 def compute_window_single_player_profile(player_id, start_date=None, end_date=None, season_years=None, season_types=None, db_path=DB_PATH):
-    # Full RAPM solved in constant ~5MB RAM via streaming normal equations
     all_players = compute_window_player_stats(start_date, end_date, season_years, season_types, solve_rapm=True, db_path=db_path)
     if not all_players:
         return None
@@ -602,20 +669,20 @@ def compute_window_single_player_profile(player_id, start_date=None, end_date=No
             pos_pools[pos] = {k: [] for k in stat_keys}
             pos_pools_p36[pos] = {k: [] for k in stat_keys}
             pos_pools_p100[pos] = {k: [] for k in stat_keys}
-            
+
         for k in stat_keys:
             val = p.get(k, 0.0)
             league_pools[k].append(val)
             pos_pools[pos][k].append(val)
-            
-            is_counting = k.endswith("_pg") or k in ["pts", "reb", "ast", "stl", "blk", "fga", "fgm"]
+
+            is_counting = (k.endswith("_pg") and k != "min_pg") or k in ["pts", "reb", "ast", "stl", "blk", "fga", "fgm"]
             if is_counting and min_pg > 0:
                 val_p36 = val * (36.0 / min_pg)
                 val_p100 = val * (100.0 / poss_pg) if poss_pg > 0 else val
             else:
                 val_p36 = val
                 val_p100 = val
-                
+
             league_pools_p36[k].append(val_p36)
             pos_pools_p36[pos][k].append(val_p36)
             league_pools_p100[k].append(val_p100)
@@ -625,10 +692,10 @@ def compute_window_single_player_profile(player_id, start_date=None, end_date=No
     poss_pg_target = target.get("poss_pg", 0.0) or (min_pg_target * 2.0)
     target_p36_dict = {}
     target_p100_dict = {}
-    
+
     for k in stat_keys:
         v = target.get(k, 0.0)
-        is_counting = k.endswith("_pg") or k in ["pts", "reb", "ast", "stl", "blk", "fga", "fgm"]
+        is_counting = (k.endswith("_pg") and k != "min_pg") or k in ["pts", "reb", "ast", "stl", "blk", "fga", "fgm"]
         if is_counting and min_pg_target > 0:
             target_p36_dict[k] = v * (36.0 / min_pg_target)
             target_p100_dict[k] = v * (100.0 / poss_pg_target) if poss_pg_target > 0 else v

@@ -42,8 +42,8 @@ class StintTracker:
             elif team_id == self.away_team_id:
                 self.away_pts_stint += score_val
 
-        # 3. Exact Rebound Tracking while on-court
-        if "rebound" in txt:
+        # 3. Exact Player Rebound Tracking while on-court (exclude deadball team rebounds)
+        if "rebound" in txt and "team rebound" not in txt:
             if team_id == self.home_team_id:
                 self.home_reb_stint += 1
             elif team_id == self.away_team_id:
@@ -62,13 +62,19 @@ class StintTracker:
             elif team_id == self.away_team_id:
                 self.away_poss_stint += 1.0
 
-        elif "makes free throw" in txt and ("2 of 2" in txt or "3 of 3" in txt or "1 of 1" in txt or "technical" in txt):
+        elif (
+            "makes free throw" in txt
+            and ("2 of 2" in txt or "3 of 3" in txt)
+            and "technical" not in txt
+            and "flagrant" not in txt
+            and "clear path" not in txt
+        ):
             if team_id == self.home_team_id:
                 self.home_poss_stint += 1.0
             elif team_id == self.away_team_id:
                 self.away_poss_stint += 1.0
 
-        elif is_scoring and ("jumper" in txt or "layup" in txt or "dunk" in txt or "three point" in txt or "shot" in txt):
+        elif is_scoring and (score_val in (2, 3) or "free throw" not in txt):
             if team_id == self.home_team_id:
                 self.home_poss_stint += 1.0
             elif team_id == self.away_team_id:
@@ -148,11 +154,15 @@ class StintTracker:
         # 4. Save to Database Collector if provided
         if db_stints_collector is not None and event_id and date_str:
             import json
+            h_poss = self.home_poss_stint if self.home_poss_stint > 0 else (1.0 if self.home_pts_stint > 0 else 0.0)
+            a_poss = self.away_poss_stint if self.away_poss_stint > 0 else (1.0 if self.away_pts_stint > 0 else 0.0)
             db_stints_collector.append((
                 event_id, date_str,
                 json.dumps(home_list),
                 json.dumps(away_list),
                 self.home_pts_stint, self.away_pts_stint,
+                self.home_reb_stint, self.away_reb_stint,
+                h_poss, a_poss,
                 stint_poss
             ))
 

@@ -343,6 +343,9 @@
         .result-badge.res-l { background-color: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
         .result-badge.res-ot { background-color: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
 
+        .polarity-good { color: #166534; font-weight: 600; }
+        .polarity-bad { color: #991b1b; }
+
         .pagination-bar {
             display: flex;
             justify-content: space-between;
@@ -426,7 +429,6 @@
         let activeViewTitle = "";
         let activeRateMode = 'pg';
 
-        // DOM Slicing: Only renders 100 rows at once for sub-millisecond speed
         const PAGE_SIZE = 100;
         let currentPageLimit = 100;
 
@@ -447,13 +449,12 @@
             last_5_wks: false,
             last_10_wks: false,
             use_custom_date: false,
-            start_date: "2025-10-22",
-            end_date: "2026-04-15"
+            start_date: "2026-10-01",
+            end_date: "2027-06-30"
         };
 
         function formatLocalUpdateText(isoStr) {
             if (!isoStr || isoStr === "Unknown") return "Unknown";
-            // Ensure legacy timestamps without Z/offset are treated as UTC
             const normalized = (isoStr.includes("T") || isoStr.includes("Z") || isoStr.includes("+"))
                 ? isoStr
                 : isoStr.replace(" ", "T") + "Z";
@@ -557,7 +558,7 @@
             let scaledVal = val;
             if (activeViewTitle === "Player Stats" && activeRateMode !== 'pg') {
                 const min = row && row.min_pg ? row.min_pg : 36.0;
-                const isCountingStat = (c.endsWith('_pg') || c === 'pts' || c === 'reb' || c === 'ast' || c === 'stl' || c === 'blk' || c === 'to' || c === 'fga' || c === 'fgm');
+                const isCountingStat = (c.endsWith('_pg') && c !== 'min_pg') || ['pts', 'reb', 'ast', 'stl', 'blk', 'to', 'fga', 'fgm'].includes(c);
 
                 if (isCountingStat && min > 0) {
                     if (activeRateMode === 'p36') {
@@ -987,7 +988,6 @@
             renderTable();
         }
 
-        // Fast Filter Drawer: Instant calculation without rendering thousands of checkboxes
         function renderFilterDrawer() {
             const container = document.getElementById('filter-panel-container');
             if (!showFilterDrawer || (activeViewTitle !== "Player Stats" && activeViewTitle !== "Game Finder") || rawRows.length === 0) {
@@ -1146,7 +1146,6 @@
             renderTable();
         }
 
-        // Sub-millisecond Table Renderer using DOM Slicing
         function renderTable() {
             const container = document.getElementById('table-container');
             const paginationEl = document.getElementById('pagination-controls');
@@ -1169,8 +1168,6 @@
             const orderedCols = [...metaCols, ...statCols];
 
             const isPlayerTable = orderedCols.includes("player");
-
-            // Slice visible rows to prevent browser freeze
             const displayedRows = filteredRows.slice(0, currentPageLimit);
 
             let html = `<div class="table-scroll-container"><table><thead><tr>`;
@@ -1221,6 +1218,13 @@
                     const isNumeric = typeof rawVal === 'number';
 
                     let cellContent = formatSmartValue(rawVal, col, row);
+                    let cellExtraClass = "";
+
+                    // Polarity highlight for Defensive Rating metrics (Phase 4)
+                    if (col === 'team_diff_drtg') {
+                        if (rawVal < 0) cellExtraClass = "polarity-good";
+                        else if (rawVal > 0) cellExtraClass = "polarity-bad";
+                    }
 
                     if (col === 'starter') {
                         cellContent = rawVal === 1 ? `<strong>*</strong>` : `<span style="color:#aaa;">-</span>`;
@@ -1241,6 +1245,7 @@
                     let tdClasses = [];
                     if (isNumeric && !isMeta) tdClasses.push("num");
                     if (col === "player") tdClasses.push("sticky-player");
+                    if (cellExtraClass) tdClasses.push(cellExtraClass);
                     const classAttr = tdClasses.length ? `class="${tdClasses.join(' ')}"` : '';
 
                     html += `<td ${classAttr}>${cellContent}</td>`;
@@ -1251,7 +1256,6 @@
             html += `</tbody></table></div>`;
             container.innerHTML = html;
 
-            // Render pagination bar
             if (paginationEl) {
                 if (filteredRows.length > currentPageLimit) {
                     paginationEl.style.display = "flex";

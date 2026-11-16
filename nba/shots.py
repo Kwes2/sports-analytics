@@ -76,7 +76,7 @@ def process_game_shots(plays, home_team_id, away_team_id):
         text_lower = text.lower()
         is_shooting = play.get("shootingPlay", False)
 
-        if coord and ("x" in coord and "y" in coord) and (
+        if coord and ("x" in coord and "y" in coord) and "free throw" not in text_lower and (
             is_shooting or "shot" in text_lower or "jumper" in text_lower or "layup" in text_lower or "dunk" in text_lower
         ):
             cx = coord["x"]
@@ -88,7 +88,12 @@ def process_game_shots(plays, home_team_id, away_team_id):
             if "missed" in text_lower or "blocks" in text_lower:
                 is_made = False
 
-            is_three = ("three point" in text_lower or "3pt" in text_lower)
+            is_three = (
+                "three point" in text_lower
+                or "3pt" in text_lower
+                or "3-pt" in text_lower
+                or play.get("scoreValue") == 3
+            )
             is_assisted = (is_made and "assists" in text_lower)
             g_zone = classify_shot_granular(cx, cy, is_three)
 
@@ -189,7 +194,7 @@ def compute_shot_quality_metrics(granular_shots, league_granular_efg, fta, tot_f
 
     rim_fga = granular_shots["rim"]["fga"]
     three_fga = granular_shots["corner_3"]["fga"] + granular_shots["atb_3"]["fga"]
-    tot_poss_shots = tot_fga + 0.44 * fta
+    tot_poss_shots = total_fga + 0.44 * fta
 
     if tot_poss_shots > 0:
         mei = round((rim_fga + three_fga + 0.44 * fta) / tot_poss_shots * 100, 1)

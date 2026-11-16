@@ -1,6 +1,6 @@
 """
 stats.py - Core mathematical routines for NBA box scores, advanced metrics,
-xPRF/PRFOE, and 18-stat On/Off differentials.
+exact PBP possession-ending FT trips, xPRF/PRFOE, and 18-stat On/Off differentials.
 """
 
 def parse_int(val):
@@ -19,7 +19,49 @@ def parse_split(val_str):
     return parse_int(val_str), 0
 
 
-def process_boxscore_players(game_players, home_abbrev, away_abbrev, home_score, away_score, date_str, position_map):
+def extract_player_ft_trips(plays):
+    """
+    Parses play-by-play text to count authentic possession-ending free throw trips per player.
+    Only counts on terminal shots of a trip ('2 of 2', '3 of 3', or '1 of 1' non-And-1 bonus).
+    Explicitly ignores And-1s, technical fouls, flagrants, and defensive 3-seconds.
+    """
+    player_trips = {}
+
+    for play in plays:
+        txt = play.get("text", "").lower()
+        if "free throw" not in txt:
+            continue
+
+        # Skip zero-possession free throws
+        if "technical" in txt or "flagrant" in txt or "clear path" in txt or "defensive 3-second" in txt:
+            continue
+
+        # Terminal free throw trip indicators
+        is_terminal = (
+            "2 of 2" in txt
+            or "3 of 3" in txt
+            or ("1 of 1" in txt and "and 1" not in txt and "foul" not in txt)
+        )
+
+        if is_terminal:
+            participants = play.get("participants", [])
+            pid = None
+            if participants and isinstance(participants[0], dict):
+                ath = participants[0].get("athlete", {})
+                pid = str(ath.get("id", participants[0].get("id", "")))
+            if not pid and "athlete" in play:
+                pid = str(play["athlete"].get("id", ""))
+
+            if pid:
+                player_trips[pid] = player_trips.get(pid, 0) + 1
+
+    return player_trips
+
+
+def process_boxscore_players(game_players, home_abbrev, away_abbrev, home_score, away_score, date_str, position_map, game_ft_trips=None):
+    if game_ft_trips is None:
+        game_ft_trips = {}
+
     game_team_rows = {}
     player_game_events = {}
 
@@ -46,11 +88,17 @@ def process_boxscore_players(game_players, home_abbrev, away_abbrev, home_score,
                 aid = ath.get("id")
                 if not aid:
                     continue
+                aid = str(aid)
 
                 stats = dict(zip(keys, item.get("stats", [])))
+                raw_min = str(stats.get("MIN", "0")).strip()
                 try:
-                    minutes = float(stats.get("MIN", "0"))
-                except ValueError:
+                    if ":" in raw_min:
+                        parts = raw_min.split(":")
+                        minutes = float(parts[0]) + (float(parts[1]) / 60.0)
+                    else:
+                        minutes = float(raw_min)
+                except (ValueError, IndexError):
                     minutes = 0.0
 
                 if minutes == 0.0:
@@ -82,16 +130,19 @@ def process_boxscore_players(game_players, home_abbrev, away_abbrev, home_score,
                     ftm = parse_int(stats.get("FTM", 0))
                     fta = parse_int(stats.get("FTA", 0))
 
-                player_name = ath.get("displayName", "Unknown")
-                pos_str = position_map.get(str(aid), ath.get("position", {}).get("abbreviation", "-"))
+                ft_trips = game_ft_trips.get(aid, 0)
+                effective_ft_poss = ft_trips if ft_trips > 0 else (0.44 * fta)
 
+                player_name = ath.get("displayName", "Unknown")
+                pos_str = position_map.get(aid, ath.get("position", {}).get("abbreviation", "-"))
                 is_starter = (item_idx < 5)
 
                 gmsc = round(
                     pts + 0.4 * fgm - 0.7 * fga - 0.4 * (fta - ftm) + 0.7 * oreb + 0.3 * dreb + stl + 0.7 * ast + 0.7 * blk - 0.4 * pf - to,
                     1
                 )
-                ts_pct = round(pts / (2 * (fga + 0.44 * fta)) * 100, 1) if (fga + 0.44 * fta) > 0 else 0.0
+                ts_denom = 2 * (fga + effective_ft_poss)
+                ts_pct = round((pts / ts_denom) * 100, 1) if ts_denom > 0 else 0.0
 
                 row_dict = {
                     "player_id": aid,
@@ -111,6 +162,7 @@ def process_boxscore_players(game_players, home_abbrev, away_abbrev, home_score,
                     "fg3a": fg3a,
                     "ftm": ftm,
                     "fta": fta,
+                    "ft_trips": ft_trips,
                     "oreb": oreb,
                     "dreb": dreb,
                     "pf": pf,
@@ -145,6 +197,7 @@ def process_boxscore_players(game_players, home_abbrev, away_abbrev, home_score,
                     "fg3a": fg3a,
                     "ftm": ftm,
                     "fta": fta,
+                    "ft_trips": ft_trips,
                     "oreb": oreb,
                     "dreb": dreb,
                     "pf": pf,
@@ -168,6 +221,7 @@ def process_boxscore_players(game_players, home_abbrev, away_abbrev, home_score,
                         "fg3a": fg3a,
                         "ftm": ftm,
                         "fta": fta,
+                        "ft_trips": ft_trips,
                         "plus_minus": plus_minus,
                         "gmsc": gmsc,
                         "ts_pct": ts_pct
@@ -221,7 +275,7 @@ def extract_detailed_assists_from_plays(plays):
     return events
 
 
-def compute_assist_connection_metrics(assisted_events, league_zone_avg_fg, active_players):
+def compute_assist_connection_metrics(assisted_events, league_zone_avg_fg, active_players, league_avg_pts_per_ast=2.30):
     total_ast = len(assisted_events)
     if total_ast == 0:
         return {}
@@ -234,12 +288,8 @@ def compute_assist_connection_metrics(assisted_events, league_zone_avg_fg, activ
     rim_ast = sum(1 for e in assisted_events if e["zone"] == "0-4 ft")
     mid_ast = sum(1 for e in assisted_events if e["zone"] == "4-14 ft")
 
-    tot_xpts_lg = 0.0
-    for e in assisted_events:
-        lg_pct = league_zone_avg_fg.get(e["zone"], 50.0) / 100.0
-        tot_xpts_lg += (e["val"] * lg_pct)
-
-    xpts_per_ast = round(tot_xpts_lg / total_ast, 2)
+    xpts_per_ast = round(league_avg_pts_per_ast, 2)
+    tot_xpts_lg = total_ast * league_avg_pts_per_ast
 
     scorer_id = assisted_events[0]["scorer_id"]
     finisher_data = active_players.get(scorer_id, {})
@@ -247,12 +297,13 @@ def compute_assist_connection_metrics(assisted_events, league_zone_avg_fg, activ
 
     tot_xpts_finisher = 0.0
     for e in assisted_events:
+        lg_pct = league_zone_avg_fg.get(e["zone"], 50.0) / 100.0
         z_stats = finisher_zones.get(e["zone"], {"fgm": 0, "fga": 0})
-        if z_stats["fga"] >= 3:
-            f_pct = (z_stats["fgm"] / z_stats["fga"])
+        if z_stats["fga"] >= 3 and lg_pct > 0:
+            f_pct = z_stats["fgm"] / z_stats["fga"]
+            tot_xpts_finisher += (e["val"] * (f_pct / lg_pct))
         else:
-            f_pct = league_zone_avg_fg.get(e["zone"], 50.0) / 100.0
-        tot_xpts_finisher += (e["val"] * f_pct)
+            tot_xpts_finisher += e["val"]
 
     finisher_xpts_per_ast = round(tot_xpts_finisher / total_ast, 2)
 
@@ -278,7 +329,7 @@ def compute_xprf_metrics(fga, xfg_pct, fta, xft_pct, expected_assist_pts, actual
     if gp <= 0:
         return {"xprf_pg": 0.0, "prfoe_pg": 0.0}
 
-    # Expected points from FGA accurately mapped using Expected eFG% (since xeFG% already mathematically factors the 3-point bonus per zone)
+    # Expected points from FGA using Expected eFG%
     exp_fg_pts = fga * (xfg_pct / 100.0) * 2.0
     exp_ft_pts = fta * (xft_pct / 100.0) * 1.0
 
@@ -300,6 +351,9 @@ def compute_player_advanced_metrics(p):
     fg3m = p.get("tot_fg3m", 0)
     fta = p.get("tot_fta", 0)
     ftm = p.get("tot_ftm", 0)
+    ft_trips = p.get("tot_ft_trips", 0)
+    effective_ft_poss = ft_trips if ft_trips > 0 else (0.44 * fta)
+
     pts = p["tot_pts"]
     to = p["tot_to"]
     ast = p["tot_ast"]
@@ -311,36 +365,50 @@ def compute_player_advanced_metrics(p):
     tot_min = p["tot_min"]
     reb = oreb + dreb
 
-    ts_pct = round(pts / (2 * (fga + 0.44 * fta)) * 100, 1) if (fga + 0.44 * fta) > 0 else 0.0
+    ts_denom = 2 * (fga + effective_ft_poss)
+    ts_pct = round((pts / ts_denom) * 100, 1) if ts_denom > 0 else 0.0
     efg_pct = round((fgm + 0.5 * fg3m) / fga * 100, 1) if fga > 0 else 0.0
     three_par = round(fg3a / fga * 100, 1) if fga > 0 else 0.0
     ft_rate = round(fta / fga * 100, 1) if fga > 0 else 0.0
     ppsa = round(pts / fga, 2) if fga > 0 else 0.0
-    ast_to = round(ast / to, 2) if to > 0 else float(ast)
-    tov_pct = round(to / (fga + 0.44 * fta + to) * 100, 1) if (fga + 0.44 * fta + to) > 0 else 0.0
+
+    # Clean guard on 0 turnovers
+    if to > 0:
+        ast_to = round(ast / to, 2)
+    elif ast > 0:
+        ast_to = 99.0
+    else:
+        ast_to = 0.0
+
+    used_plays = fga + effective_ft_poss + to
+    tov_pct = round(to / used_plays * 100, 1) if used_plays > 0 else 0.0
     stocks_pg = round((stl + blk) / gp, 1) if gp > 0 else 0.0
 
     tot_gmsc = pts + 0.4 * fgm - 0.7 * fga - 0.4 * (fta - ftm) + 0.7 * oreb + 0.3 * dreb + stl + 0.7 * ast + 0.7 * blk - 0.4 * pf - to
     gmsc_avg = round(tot_gmsc / gp, 1) if gp > 0 else 0.0
 
-    # Precise Unadjusted PER Approximation (weighted closely to Hollinger values, scaled to 15.0 League Avg)
+    # Unadjusted PER Approximation
     if tot_min > 0:
         raw_per = (pts + 1.2*oreb + 0.8*dreb + 1.5*ast + 2.0*stl + 2.0*blk - 0.8*(fga - fgm) - 0.4*(fta - ftm) - 1.5*to) / tot_min
-        per = round(raw_per * 28.0, 1)
+        per = round(raw_per * 24.5, 1)
     else:
         per = 0.0
 
-    # BPM 2.0 Scaled Estimation
-    pts_pg = pts / gp if gp > 0 else 0
-    reb_pg = reb / gp if gp > 0 else 0
-    ast_pg = ast / gp if gp > 0 else 0
-    stl_pg = stl / gp if gp > 0 else 0
-    blk_pg = blk / gp if gp > 0 else 0
-    to_pg = to / gp if gp > 0 else 0
-    fga_pg = fga / gp if gp > 0 else 0
+    # Rate-Normalized BPM Estimation (per 36 minutes)
+    if tot_min > 0:
+        scale_36 = 36.0 / tot_min
+        pts_36 = pts * scale_36
+        reb_36 = reb * scale_36
+        ast_36 = ast * scale_36
+        stl_36 = stl * scale_36
+        blk_36 = blk * scale_36
+        to_36 = to * scale_36
+        fga_36 = fga * scale_36
+        bpm = round(0.15 * pts_36 + 0.20 * reb_36 + 0.25 * ast_36 + 1.0 * stl_36 + 0.8 * blk_36 - 0.5 * to_36 - 0.15 * fga_36 - 2.9, 1)
+    else:
+        bpm = 0.0
 
-    bpm = round(0.15 * pts_pg + 0.20 * reb_pg + 0.25 * ast_pg + 1.0 * stl_pg + 0.8 * blk_pg - 0.5 * to_pg - 0.15 * fga_pg - 2.0, 1)
-    vorp = round((bpm + 2.0) * (tot_min / 3936.0) * 82.0, 2)
+    vorp = round((bpm + 2.0) * (tot_min / 3936.0), 2)
 
     return {
         "gp": gp,

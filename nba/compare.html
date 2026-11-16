@@ -306,7 +306,7 @@
                     <label>Dates:</label>
                     <div style="display: flex; gap: 4px;">
                         <input type="date" id="start-date-a" value="2026-10-01" style="flex:1;">
-                        <input type="date" id="end-date-a" value="2026-11-11" style="flex:1;">
+                        <input type="date" id="end-date-a" value="2027-06-30" style="flex:1;">
                     </div>
                 </div>
             </div>
@@ -486,8 +486,7 @@
             else if (winVal === "prev_post") { q.append("season_year", "2026"); q.append("season_type", "3"); }
             else if (winVal.startsWith("last_")) {
                 const wks = parseInt(winVal.replace("last_", "").replace("_wks", ""));
-                // Relative to simulation current date 2026-11-11
-                const now = new Date("2026-11-11");
+                const now = new Date();
                 const past = new Date(now.getTime() - (wks * 7 * 24 * 60 * 60 * 1000));
                 q.append("start", past.toISOString().slice(0, 10));
                 q.append("end", now.toISOString().slice(0, 10));
@@ -540,19 +539,20 @@
             return label;
         }
 
-        function formatScaledVal(val, key, minPg) {
+        function formatScaledVal(val, key, minPg, possPg) {
             if (val === null || val === undefined || isNaN(val)) return '-';
             const k = (key || "").toLowerCase();
             let scaled = val;
 
             if (activeCmpRateMode !== 'pg') {
-                const min = minPg && minPg > 0 ? minPg : 36.0;
-                const isCounting = (k.endsWith('_pg') || k === 'pts' || k === 'reb' || k === 'ast' || k === 'stl' || k === 'blk' || k === 'to' || k === 'fga' || k === 'fgm');
+                const min = (minPg && minPg > 0) ? minPg : 36.0;
+                const isCounting = (k.endsWith('_pg') && k !== 'min_pg') || ['pts', 'reb', 'ast', 'stl', 'blk', 'to', 'fga', 'fgm'].includes(k);
                 if (isCounting) {
-                    if (activeCmpRateMode === 'p36') scaled = val * (36.0 / min);
-                    else if (activeCmpRateMode === 'p100') {
+                    if (activeCmpRateMode === 'p36') {
+                        scaled = val * (36.0 / min);
+                    } else if (activeCmpRateMode === 'p100') {
                         const poss = (possPg && possPg > 0) ? possPg : (min * 2.0);
-                        scaledVal = val * (100.0 / poss);
+                        scaled = val * (100.0 / poss);
                     }
                 }
             }
@@ -574,6 +574,21 @@
             return isLeague ? row.league_percentile : row.pos_percentile;
         }
 
+        function extractRateMeta(playerObj) {
+            let minPg = 36.0;
+            let possPg = 72.0;
+            (playerObj.sections || []).forEach(sec => {
+                if (sec.data && sec.data.rows) {
+                    const mRow = sec.data.rows.find(x => x && x.stat_key === "min_pg");
+                    if (mRow && mRow.value) minPg = parseFloat(mRow.value);
+                    const pRow = sec.data.rows.find(x => x && x.stat_key === "poss_pg");
+                    if (pRow && pRow.value) possPg = parseFloat(pRow.value);
+                }
+            });
+            if (!possPg || possPg <= 0) possPg = minPg * 2.0;
+            return { minPg, possPg };
+        }
+
         function renderComparisonTables() {
             const container = document.getElementById('comparison-tables');
             if (!playerAData || !playerBData || playerAData.error || playerBData.error) {
@@ -581,19 +596,8 @@
                 return;
             }
 
-            let minA = 36.0, minB = 36.0;
-            (playerAData.sections || []).forEach(sec => {
-                if (sec.data && sec.data.rows) {
-                    const r = sec.data.rows.find(x => x && x.stat_key === "min_pg");
-                    if (r && r.value) minA = parseFloat(r.value);
-                }
-            });
-            (playerBData.sections || []).forEach(sec => {
-                if (sec.data && sec.data.rows) {
-                    const r = sec.data.rows.find(x => x && x.stat_key === "min_pg");
-                    if (r && r.value) minB = parseFloat(r.value);
-                }
-            });
+            const ratesA = extractRateMeta(playerAData);
+            const ratesB = extractRateMeta(playerBData);
 
             const bMap = {};
             (playerBData.sections || []).forEach(sec => {
@@ -650,17 +654,16 @@
                     const rawA = parseFloat(rowA.value) || 0;
                     const rawB = parseFloat(rowB.value) || 0;
 
-                    // Calculate scaled values for delta comparison
                     let scaledA = rawA, scaledB = rawB;
                     if (activeCmpRateMode !== 'pg') {
-                        const isCounting = (k.endsWith('_pg') || k === 'pts' || k === 'reb' || k === 'ast' || k === 'stl' || k === 'blk');
+                        const isCounting = (k.endsWith('_pg') && k !== 'min_pg') || ['pts', 'reb', 'ast', 'stl', 'blk', 'to', 'fga', 'fgm'].includes(k);
                         if (isCounting) {
                             if (activeCmpRateMode === 'p36') {
-                                scaledA = rawA * (36.0 / (minA || 36.0));
-                                scaledB = rawB * (36.0 / (minB || 36.0));
+                                scaledA = rawA * (36.0 / (ratesA.minPg || 36.0));
+                                scaledB = rawB * (36.0 / (ratesB.minPg || 36.0));
                             } else if (activeCmpRateMode === 'p100') {
-                                scaledA = rawA * (100.0 / ((minA || 36.0) * 2.0));
-                                scaledB = rawB * (100.0 / ((minB || 36.0) * 2.0));
+                                scaledA = rawA * (100.0 / ratesA.possPg);
+                                scaledB = rawB * (100.0 / ratesB.possPg);
                             }
                         }
                     }
@@ -682,7 +685,6 @@
                         deltaClass = hib ? "delta-neg" : "delta-pos";
                     }
 
-                    // Calculate precise percentiles straight from parallel backend pools
                     const pctA = getRatePercentile(rowA, true);
                     const pctB = getRatePercentile(rowB, true);
 
@@ -694,11 +696,11 @@
                     html += `
                         <tr>
                             <td ${tipAttr}><strong>${displayName}</strong></td>
-                            <td class="num ${isAWinner ? 'winner' : ''}">${formatScaledVal(rawA, k, minA)}</td>
+                            <td class="num ${isAWinner ? 'winner' : ''}">${formatScaledVal(rawA, k, ratesA.minPg, ratesA.possPg)}</td>
                             <td class="pctile-cell" style="background-color: ${pctAColor};">${pctA ?? 50.0}</td>
                             <td class="delta-cell ${deltaClass}">${deltaStr}</td>
                             <td class="pctile-cell" style="background-color: ${pctBColor};">${pctB ?? 50.0}</td>
-                            <td class="num ${isBWinner ? 'winner' : ''}">${formatScaledVal(rawB, k, minB)}</td>
+                            <td class="num ${isBWinner ? 'winner' : ''}">${formatScaledVal(rawB, k, ratesB.minPg, ratesB.possPg)}</td>
                         </tr>
                     `;
                 });

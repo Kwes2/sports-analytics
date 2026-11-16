@@ -40,11 +40,11 @@ class InfluenceEngine:
         # Columns: [0: Intercept, 1..N: Offense, N+1..2N: Defense]
         total_cols = 1 + (2 * n_players)
         
-        # Allocate the M x M Normal Equation matrix directly (~4.8 MB for 1100 players)
+        # Allocate the M x M Normal Equation matrix directly (~9.6 MB float64 for 1100 players)
         # A = X^T W X, b = X^T W y
         if HAS_NUMPY:
-            A = np.zeros((total_cols, total_cols), dtype=np.float32)
-            b = np.zeros(total_cols, dtype=np.float32)
+            A = np.zeros((total_cols, total_cols), dtype=np.float64)
+            b = np.zeros(total_cols, dtype=np.float64)
         else:
             A = [[0.0] * total_cols for _ in range(total_cols)]
             b = [0.0] * total_cols
@@ -53,62 +53,62 @@ class InfluenceEngine:
 
         for sr in self.all_games_stints:
             poss = float(sr.get("poss", 0.0))
-            if poss <= 0:
+            h_poss = float(sr.get("home_poss", poss))
+            a_poss = float(sr.get("away_poss", poss))
+
+            if poss <= 0 and h_poss <= 0 and a_poss <= 0:
                 continue
-            
+
             h_lineup = sr.get("home_lineup", [])
             a_lineup = sr.get("away_lineup", [])
-            
+
             if len(h_lineup) != 5 or len(a_lineup) != 5:
                 continue
 
             h_pts = int(sr.get("home_pts", 0))
             a_pts = int(sr.get("away_pts", 0))
 
-            home_ortg = (h_pts / poss) * 100.0
-            away_ortg = (a_pts / poss) * 100.0
-
             # -------------------------------------------------------------
             # Sub-stint 1: Home Offense vs Away Defense
             # -------------------------------------------------------------
-            # Active indices: Intercept (0), 5 Home Offense (+1), 5 Away Defense (-1)
-            active_h_off = []
-            active_h_off.append((0, 1.0))
-            for p in h_lineup:
-                pid = str(p)
-                if pid in player_to_idx:
-                    active_h_off.append((1 + player_to_idx[pid], 1.0))
-            for p in a_lineup:
-                pid = str(p)
-                if pid in player_to_idx:
-                    active_h_off.append((1 + n_players + player_to_idx[pid], -1.0))
+            if h_poss > 0:
+                home_ortg = (h_pts / h_poss) * 100.0
+                active_h_off = [(0, 1.0)]
+                for p in h_lineup:
+                    pid = str(p)
+                    if pid in player_to_idx:
+                        active_h_off.append((1 + player_to_idx[pid], 1.0))
+                for p in a_lineup:
+                    pid = str(p)
+                    if pid in player_to_idx:
+                        active_h_off.append((1 + n_players + player_to_idx[pid], -1.0))
 
-            # Stream accumulate outer product into A: A += w * (x * x^T)
-            for col_i, val_i in active_h_off:
-                b[col_i] += poss * val_i * home_ortg
-                w_val_i = poss * val_i
-                for col_j, val_j in active_h_off:
-                    A[col_i][col_j] += w_val_i * val_j
+                for col_i, val_i in active_h_off:
+                    b[col_i] += h_poss * val_i * home_ortg
+                    w_val_i = h_poss * val_i
+                    for col_j, val_j in active_h_off:
+                        A[col_i][col_j] += w_val_i * val_j
 
             # -------------------------------------------------------------
             # Sub-stint 2: Away Offense vs Home Defense
             # -------------------------------------------------------------
-            active_a_off = []
-            active_a_off.append((0, 1.0))
-            for p in a_lineup:
-                pid = str(p)
-                if pid in player_to_idx:
-                    active_a_off.append((1 + player_to_idx[pid], 1.0))
-            for p in h_lineup:
-                pid = str(p)
-                if pid in player_to_idx:
-                    active_a_off.append((1 + n_players + player_to_idx[pid], -1.0))
+            if a_poss > 0:
+                away_ortg = (a_pts / a_poss) * 100.0
+                active_a_off = [(0, 1.0)]
+                for p in a_lineup:
+                    pid = str(p)
+                    if pid in player_to_idx:
+                        active_a_off.append((1 + player_to_idx[pid], 1.0))
+                for p in h_lineup:
+                    pid = str(p)
+                    if pid in player_to_idx:
+                        active_a_off.append((1 + n_players + player_to_idx[pid], -1.0))
 
-            for col_i, val_i in active_a_off:
-                b[col_i] += poss * val_i * away_ortg
-                w_val_i = poss * val_i
-                for col_j, val_j in active_a_off:
-                    A[col_i, col_j] += w_val_i * val_j
+                for col_i, val_i in active_a_off:
+                    b[col_i] += a_poss * val_i * away_ortg
+                    w_val_i = a_poss * val_i
+                    for col_j, val_j in active_a_off:
+                        A[col_i][col_j] += w_val_i * val_j
 
             stint_count += 1
 
@@ -120,15 +120,15 @@ class InfluenceEngine:
         # Dynamically scale Ridge Regularization Penalty (Lambda) based on sample size.
         # A[i, i] perfectly represents the total possessions player 'i' played.
         # This guarantees accurate RAPM variance whether the window is 1 week or a full season.
-        total_player_possessions = sum(A[i, i] for i in range(1, total_cols))
+        total_player_possessions = sum(A[i][i] for i in range(1, total_cols))
         avg_poss_per_player = total_player_possessions / max(1, n_players * 2) 
-        
+
         # A full season yields ~2400 avg possessions. We target a ~3000 Lambda for a full season.
         LAMBDA_REG = max(50.0, avg_poss_per_player * 1.25)
-        
+
         # Apply penalty to diagonal (unpenalized intercept at index 0)
         for i in range(1, total_cols):
-            A[i, i] += LAMBDA_REG
+            A[i][i] += LAMBDA_REG 
 
         if HAS_NUMPY:
             # Solve (A + lambda*I) beta = b in 4.8MB RAM
