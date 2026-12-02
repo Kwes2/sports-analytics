@@ -77,7 +77,7 @@
         }
 
         function aggregateRows(rows, statKeys, idxMap, mode) {
-            const OFFSET = 10;
+            const OFFSET = AFL.STAT_OFFSET;
             const sums = new Float64Array(statKeys.length);
             const cnts = new Int32Array(statKeys.length);
             const teamSet = new Set();
@@ -197,7 +197,7 @@
                 }
 
                 const vals = {};
-                for (let s = 0; s < statKeys.length; s++) vals[statKeys[s]] = r[10 + s];
+                for (let s = 0; s < statKeys.length; s++) vals[statKeys[s]] = r[AFL.STAT_OFFSET + s];
                 vals.pts = (vals.g !== null && vals.b !== null) ? vals.g * 6 + vals.b : null;
                 vals.fk_diff = (vals.ff !== null && vals.fa !== null) ? vals.ff - vals.fa : null;
                 vals.ineff_disp = (vals.disp !== null && vals.ed !== null) ? vals.disp - vals.ed : null;

@@ -91,7 +91,7 @@
             </tr>`).join("");
 
             // 2. Team per-game totals averaged across matches
-            const statKeys = meta.row_fields.slice(10);
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
             const matchTeamTotals = new Map();
 
@@ -104,7 +104,7 @@
                 }
                 const entry = matchTeamTotals.get(key);
                 TEAM_STAT_KEYS.forEach((sk, kIdx) => {
-                    const v = r[10 + idxMap[sk]];
+                    const v = r[AFL.STAT_OFFSET + idxMap[sk]];
                     if (v !== null && v !== undefined) entry.sums[kIdx] += v;
                 });
             }

@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AFL Top vs Bottom & Consistency | Sports Reference Hub</title>
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+    <div id="aflHeader"></div>
+
+    <h1>Top vs Bottom Splits &amp; Consistency</h1>
+    <p class="subtitle">Compare player performance against top-ranked vs bottom-ranked opponents (Flat-Track Bullies vs Big-Game Risers) alongside game-to-game consistency.</p>
+
+    <div class="filter-panel">
+        <div class="filter-row">
+            <div class="filter-group">
+                <label for="fromDate">From:</label>
+                <input type="date" id="fromDate">
+            </div>
+            <div class="filter-group">
+                <label for="toDate">To:</label>
+                <input type="date" id="toDate">
+            </div>
+            <div class="filter-group">
+                <button type="button" class="preset-btn active" data-preset="2026">2026</button>
+                <button type="button" class="preset-btn" data-preset="2025">2025</button>
+                <button type="button" class="preset-btn" data-preset="last3">2024–2026</button>
+                <button type="button" class="preset-btn" data-preset="all">All Seasons</button>
+            </div>
+        </div>
+
+        <div class="filter-row">
+            <div class="filter-group">
+                <label for="statSelect">Stat:</label>
+                <select id="statSelect"></select>
+            </div>
+            <div class="filter-group">
+                <label for="splitCompare">Comparison:</label>
+                <select id="splitCompare">
+                    <option value="top8_bot8">Top 8 vs Bottom 8</option>
+                    <option value="top6_bot6">Top 6 vs Bottom 6</option>
+                    <option value="top4_bot4">Top 4 vs Bottom 4</option>
+                    <option value="top8_bot10">Top 8 vs Bottom 10 (Finals vs Non-Finals)</option>
+                    <option value="top4_bot8">Top 4 vs Bottom 8</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="rankMethod">Rank Method:</label>
+                <select id="rankMethod">
+                    <option value="r20">Rolling Last 20 (H&amp;A)</option>
+                    <option value="std">At Time of Match (Ladder)</option>
+                    <option value="eos">End-of-Season Ladder</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="minEach">Min GP per Tier:</label>
+                <input type="number" id="minEach" value="3" min="1" max="100" style="width: 50px;">
+            </div>
+            <div class="filter-group">
+                <label for="posSelect">Position:</label>
+                <select id="posSelect"><option value="ALL">All Positions</option></select>
+            </div>
+        </div>
+
+        <div class="filter-row">
+            <div class="filter-group">
+                <label>Quick Views:</label>
+                <button type="button" class="sort-preset active" data-sort="diff_asc">Biggest Flat-Track Bullies</button>
+                <button type="button" class="sort-preset" data-sort="diff_desc">Biggest Big-Game Risers</button>
+                <button type="button" class="sort-preset" data-sort="cv_asc">Most Consistent (Lowest CV%)</button>
+                <button type="button" class="sort-preset" data-sort="sd_desc">Most Boom-or-Bust (Highest Std Dev)</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <div class="filter-group">
+            <label for="playerSearch">Player:</label>
+            <input type="text" id="playerSearch" class="quick-search-input" placeholder="Quick filter (e.g. nick)...">
+        </div>
+        <span id="statusText">Loading...</span>
+        <button type="button" id="exportCsvBtn">Export CSV</button>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead id="splitHead"></thead>
+            <tbody id="splitBody"></tbody>
+        </table>
+    </div>
+
+    <script src="./shared.js"></script>
+    <script>
+    (function () {
+        AFL.renderNav("splits");
+
+        const TIER_PAIRS = {
+            top8_bot8:  { a: "top8", aLabel: "Top 8",  b: "bot8",  bLabel: "Bottom 8" },
+            top6_bot6:  { a: "top6", aLabel: "Top 6",  b: "bot6",  bLabel: "Bottom 6" },
+            top4_bot4:  { a: "top4", aLabel: "Top 4",  b: "bot4",  bLabel: "Bottom 4" },
+            top8_bot10: { a: "top8", aLabel: "Top 8",  b: "bot10", bLabel: "Bottom 10" },
+            top4_bot8:  { a: "top4", aLabel: "Top 4",  b: "bot8",  bLabel: "Bottom 8" },
+        };
+
+        let meta, columns, players, statCols = [];
+        let sortKey = "diff", sortDir = "asc", computedRows = [];
+
+        const els = {
+            fromDate: document.getElementById("fromDate"),
+            toDate: document.getElementById("toDate"),
+            statSelect: document.getElementById("statSelect"),
+            splitCompare: document.getElementById("splitCompare"),
+            rankMethod: document.getElementById("rankMethod"),
+            minEach: document.getElementById("minEach"),
+            posSelect: document.getElementById("posSelect"),
+            playerSearch: document.getElementById("playerSearch"),
+            statusText: document.getElementById("statusText"),
+            splitHead: document.getElementById("splitHead"),
+            splitBody: document.getElementById("splitBody"),
+        };
+
+        function extractStatValue(r, idxMap, statKey) {
+            const get = k => (idxMap[k] !== undefined) ? r[AFL.STAT_OFFSET + idxMap[k]] : null;
+            if (statKey === "pts") { const g = get("g"), b = get("b"); return (g !== null && b !== null) ? g * 6 + b : null; }
+            if (statKey === "fk_diff") { const ff = get("ff"), fa = get("fa"); return (ff !== null && fa !== null) ? ff - fa : null; }
+            if (statKey === "ineff_disp") { const d = get("disp"), ed = get("ed"); return (d !== null && ed !== null) ? d - ed : null; }
+            if (statKey === "uncont_mk") { const mk = get("mk"), cm = get("cm"); return (mk !== null && cm !== null) ? mk - cm : null; }
+            if (statKey === "tga") { const g = get("g"), sag = get("sag"); return (g !== null && sag > 0) ? (g / sag) * 100 : null; }
+            if (statKey === "tde") { const ed = get("ed"), d = get("disp"); return (ed !== null && d > 0) ? (ed / d) * 100 : null; }
+            if (statKey === "mg_per_disp") { const mg = get("mg"), d = get("disp"); return (mg !== null && d > 0) ? mg / d : null; }
+            return get(statKey);
+        }
+
+        async function refresh() {
+            const fromDate = els.fromDate.value || meta.min_date;
+            const toDate = els.toDate.value || meta.max_date;
+            const startY = Math.max(meta.seasons[0], Number(fromDate.slice(0, 4)));
+            const endY = Math.min(meta.seasons[meta.seasons.length - 1], Number(toDate.slice(0, 4)));
+            const years = meta.seasons.filter(y => y >= startY && y <= endY);
+
+            els.statusText.textContent = `Loading seasons (${years.join(", ")})...`;
+            const seasonArrays = await Promise.all(years.map(AFL.loadSeasonStats));
+
+            const statKey = els.statSelect.value;
+            const tierCfg = TIER_PAIRS[els.splitCompare.value];
+            const rankMethod = els.rankMethod.value;
+
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const togPos = AFL.STAT_OFFSET + idxMap["tog"];
+
+            const pMap = new Map();
+            for (let yi = 0; yi < years.length; yi++) {
+                const yr = years[yi];
+                const rows = seasonArrays[yi];
+                const nTeams = (meta.season_team_counts && meta.season_team_counts[String(yr)]) || meta.teams.length;
+
+                for (let i = 0; i < rows.length; i++) {
+                    const r = rows[i];
+                    const d = r[2];
+                    if (d < fromDate || d > toDate) continue;
+                    if (!r[togPos] || r[togPos] <= 0) continue;
+
+                    const v = extractStatValue(r, idxMap, statKey);
+                    if (v === null || v === undefined) continue;
+
+                    const pIdx = r[0];
+                    let entry = pMap.get(pIdx);
+                    if (!entry) {
+                        entry = { pIdx, lastDate: d, lastTeam: r[3], allVals: [], sumA: 0, cntA: 0, sumB: 0, cntB: 0 };
+                        pMap.set(pIdx, entry);
+                    }
+                    if (d >= entry.lastDate) { entry.lastDate = d; entry.lastTeam = r[3]; }
+                    entry.allVals.push(v);
+
+                    const rk = AFL.getOppRank(r, rankMethod);
+                    if (AFL.matchesTier(rk, nTeams, tierCfg.a)) { entry.sumA += v; entry.cntA++; }
+                    if (AFL.matchesTier(rk, nTeams, tierCfg.b)) { entry.sumB += v; entry.cntB++; }
+                }
+            }
+
+            computedRows = [];
+            for (const e of pMap.values()) {
+                const p = players[e.pIdx];
+                const n = e.allVals.length;
+                const overall = e.allVals.reduce((s, x) => s + x, 0) / n;
+                const variance = n > 1 ? e.allVals.reduce((s, x) => s + Math.pow(x - overall, 2), 0) / (n - 1) : 0;
+                const sd = Math.sqrt(variance);
+                const cv = overall > 0 ? (sd / overall) * 100 : null;
+                const avgA = e.cntA > 0 ? e.sumA / e.cntA : null;
+                const avgB = e.cntB > 0 ? e.sumB / e.cntB : null;
+                const diff = (avgA !== null && avgB !== null) ? (avgA - avgB) : null;
+                const pctDiff = (diff !== null && avgB > 0) ? (diff / avgB) * 100 : null;
+
+                computedRows.push({
+                    pid: p[0], name: p[1], team: meta.teams[e.lastTeam] || "", pos: p[2] || "",
+                    gp: n, gpA: e.cntA, avgA, gpB: e.cntB, avgB,
+                    diff, pctDiff, overall, sd, cv,
+                    minV: Math.min(...e.allVals), maxV: Math.max(...e.allVals),
+                });
+            }
+
+            render();
+        }
+
+        function render() {
+            const minEach = Math.max(1, Number(els.minEach.value) || 1);
+            const posFilter = els.posSelect.value;
+            const search = els.playerSearch.value.trim().toLowerCase();
+            const tierCfg = TIER_PAIRS[els.splitCompare.value];
+            const statDef = statCols.find(c => c.key === els.statSelect.value);
+            const dec = statDef ? statDef.decimals : 1;
+
+            const filtered = computedRows.filter(r => {
+                if (r.gpA < minEach || r.gpB < minEach) return false;
+                if (posFilter !== "ALL" && r.pos !== posFilter) return false;
+                if (search && !r.name.toLowerCase().includes(search)) return false;
+                return true;
+            });
+
+            const cols = [
+                { key: "name", label: "Player Name", align: "left", type: "str" },
+                { key: "team", label: "Team", align: "left", type: "str" },
+                { key: "pos", label: "Position", align: "left", type: "str" },
+                { key: "gpA", label: `Games vs ${tierCfg.aLabel}`, align: "right", type: "num", dec: 0 },
+                { key: "avgA", label: `Avg vs ${tierCfg.aLabel}`, align: "right", type: "num", dec },
+                { key: "gpB", label: `Games vs ${tierCfg.bLabel}`, align: "right", type: "num", dec: 0 },
+                { key: "avgB", label: `Avg vs ${tierCfg.bLabel}`, align: "right", type: "num", dec },
+                { key: "diff", label: `Diff (${tierCfg.aLabel} - ${tierCfg.bLabel})`, align: "right", type: "num", dec },
+                { key: "pctDiff", label: "% Diff", align: "right", type: "num", dec: 1 },
+                { key: "gp", label: "Total Games", align: "right", type: "num", dec: 0 },
+                { key: "overall", label: "Overall Avg", align: "right", type: "num", dec },
+                { key: "sd", label: "Std Dev (Consistency)", align: "right", type: "num", dec: 2 },
+                { key: "cv", label: "Coeff. of Variation %", align: "right", type: "num", dec: 1 },
+                { key: "minV", label: "Floor (Min)", align: "right", type: "num", dec },
+                { key: "maxV", label: "Ceiling (Max)", align: "right", type: "num", dec },
+            ];
+
+            els.splitHead.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const arrow = c.key === sortKey ? (sortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                const cls = [c.align === "left" ? "left" : "", c.key === "name" ? "sticky-col" : "", c.key === sortKey ? "sorted" : ""].filter(Boolean).join(" ");
+                return `<th class="${cls}" data-skey="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+
+            els.splitHead.querySelectorAll("th[data-skey]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.skey;
+                    const def = cols.find(x => x.key === k);
+                    if (sortKey === k) sortDir = sortDir === "desc" ? "asc" : "desc";
+                    else { sortKey = k; sortDir = def.type === "str" ? "asc" : "desc"; }
+                    render();
+                });
+            });
+
+            const sDef = cols.find(c => c.key === sortKey);
+            filtered.sort((a, b) => {
+                const va = a[sortKey], vb = b[sortKey];
+                if (va === null || va === undefined) return 1;
+                if (vb === null || vb === undefined) return -1;
+                const cmp = sDef.type === "str" ? String(va).localeCompare(String(vb)) : (Number(va) - Number(vb));
+                return sortDir === "asc" ? cmp : -cmp;
+            });
+
+            const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
+            els.splitBody.innerHTML = filtered.map(r => `<tr>
+                <td class="left player-cell sticky-col"><a href="./player.html?id=${encodeURIComponent(r.pid)}${compQ}">${AFL.escapeHtml(r.name)}</a></td>
+                <td class="left">${AFL.escapeHtml(r.team)}</td>
+                <td class="left">${AFL.escapeHtml(r.pos)}</td>
+                <td>${r.gpA}</td>
+                <td>${r.avgA !== null ? r.avgA.toFixed(dec) : "&mdash;"}</td>
+                <td>${r.gpB}</td>
+                <td>${r.avgB !== null ? r.avgB.toFixed(dec) : "&mdash;"}</td>
+                <td class="${r.diff > 0 ? "diff-pos" : (r.diff < 0 ? "diff-neg" : "")}">${r.diff !== null ? (r.diff > 0 ? "+" : "") + r.diff.toFixed(dec) : "&mdash;"}</td>
+                <td class="${r.pctDiff > 0 ? "diff-pos" : (r.pctDiff < 0 ? "diff-neg" : "")}">${r.pctDiff !== null ? (r.pctDiff > 0 ? "+" : "") + r.pctDiff.toFixed(1) + "%" : "&mdash;"}</td>
+                <td>${r.gp}</td>
+                <td>${r.overall.toFixed(dec)}</td>
+                <td>${r.sd.toFixed(2)}</td>
+                <td>${r.cv !== null ? r.cv.toFixed(1) + "%" : "&mdash;"}</td>
+                <td>${r.minV.toFixed(dec)}</td>
+                <td>${r.maxV.toFixed(dec)}</td>
+            </tr>`).join("");
+
+            els.statusText.textContent = `Showing ${filtered.length.toLocaleString()} players with at least ${minEach} games vs both ${tierCfg.aLabel} & ${tierCfg.bLabel}.`;
+        }
+
+        async function boot() {
+            const core = await AFL.loadCore();
+            meta = core.meta; columns = core.columns; players = core.players;
+            statCols = columns.filter(c => c.group === "avg" && c.key !== "gp" && c.key !== "tog");
+
+            els.fromDate.min = meta.min_date; els.fromDate.max = meta.max_date;
+            els.toDate.min = meta.min_date; els.toDate.max = meta.max_date;
+            els.fromDate.value = `${meta.default_season}-01-01`;
+            els.toDate.value = meta.max_date;
+
+            statCols.forEach(c => els.statSelect.add(new Option(c.label, c.key, c.key === "disp", c.key === "disp")));
+            meta.positions.forEach(p => els.posSelect.add(new Option(p, p)));
+
+            document.querySelectorAll(".preset-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    const p = btn.dataset.preset, dy = meta.default_season;
+                    if (p === "2026") { els.fromDate.value = `${dy}-01-01`; els.toDate.value = meta.max_date; }
+                    else if (p === "2025") { els.fromDate.value = "2025-01-01"; els.toDate.value = "2025-12-31"; }
+                    else if (p === "last3") { els.fromDate.value = `${dy - 2}-01-01`; els.toDate.value = meta.max_date; }
+                    else { els.fromDate.value = meta.min_date; els.toDate.value = meta.max_date; }
+                    refresh();
+                });
+            });
+
+            document.querySelectorAll(".sort-preset").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll(".sort-preset").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    const s = btn.dataset.sort;
+                    if (s === "diff_asc") { sortKey = "diff"; sortDir = "asc"; }
+                    else if (s === "diff_desc") { sortKey = "diff"; sortDir = "desc"; }
+                    else if (s === "cv_asc") { sortKey = "cv"; sortDir = "asc"; }
+                    else if (s === "sd_desc") { sortKey = "sd"; sortDir = "desc"; }
+                    render();
+                });
+            });
+
+            [els.fromDate, els.toDate, els.statSelect, els.splitCompare, els.rankMethod].forEach(el => el.addEventListener("change", refresh));
+            [els.minEach, els.posSelect].forEach(el => el.addEventListener("change", render));
+            els.playerSearch.addEventListener("input", render);
+
+            document.getElementById("exportCsvBtn").addEventListener("click", () => {
+                const headers = ["Player","Team","Position","GP_Top","Avg_Top","GP_Bottom","Avg_Bottom","Diff","Pct_Diff","Total_GP","Overall_Avg","Std_Dev","CV_Pct","Min","Max"];
+                const minEach = Math.max(1, Number(els.minEach.value) || 1);
+                const rows = computedRows.filter(r => r.gpA >= minEach && r.gpB >= minEach)
+                    .map(r => [r.name, r.team, r.pos, r.gpA, r.avgA, r.gpB, r.avgB, r.diff, r.pctDiff, r.gp, r.overall, r.sd, r.cv, r.minV, r.maxV]);
+                AFL.downloadCsv(`afl_top_bottom_${els.statSelect.value}.csv`, headers, rows);
+            });
+
+            refresh();
+        }
+        boot();
+    })();
+    </script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 window.AFL = (function () {
+    const STAT_OFFSET = 13; // [p, m, d, t, o, v, h, f, res, mar, r_eos, r_std, r_r20, ...stats]
     const params = new URLSearchParams(window.location.search);
     const comp = params.get("comp") === "aflw" ? "aflw" : "aflm";
     const dataBase = comp === "aflw" ? "./data/web_aflw" : "./data/web";
@@ -16,6 +17,7 @@ window.AFL = (function () {
         const q = compQuery("?");
         const tabs = [
             { id: "players", label: "Players & Splits", href: `./index.html${q}` },
+            { id: "splits", label: "Top vs Bottom & Consistency", href: `./splits.html${q}` },
             { id: "game_finder", label: "Game Finder", href: `./game_finder.html${q}` },
             { id: "teams", label: "Clubs & Ladder", href: `./teams.html${q}` },
             { id: "schedule", label: "Schedule & Box Scores", href: `./schedule.html${q}` },
@@ -69,10 +71,32 @@ window.AFL = (function () {
         return (ref - dob) / (1000 * 60 * 60 * 24 * 365.25);
     }
 
+    function getOppRank(row, method) {
+        if (method === "eos") return row[10];
+        if (method === "std") return row[11];
+        return row[12]; // r20 default
+    }
+
+    function matchesTier(rank, nTeams, tier) {
+        if (tier === "all") return true;
+        if (rank === null || rank === undefined || !nTeams) return false;
+        if (tier === "top4") return rank <= 4;
+        if (tier === "top6") return rank <= 6;
+        if (tier === "top8") return rank <= 8;
+        if (tier === "bot4") return rank > (nTeams - 4);
+        if (tier === "bot6") return rank > (nTeams - 6);
+        if (tier === "bot8") return rank > (nTeams - 8);
+        if (tier === "bot10") return rank > (nTeams - 10);
+        return true;
+    }
+
     async function loadCore() {
         const metaRes = await fetch(`${dataBase}/meta.json`, { cache: "no-store" });
         if (!metaRes.ok) throw new Error(`Could not load ${dataBase}/meta.json`);
         const meta = await metaRes.json();
+        if (meta.schema_version !== 4) {
+            throw new Error("Web dataset needs rebuild. Run 'python afl/scripts/build_web_data.py' and push afl/data/web/.");
+        }
         cacheTag = meta.built_at ? `?v=${encodeURIComponent(meta.built_at)}` : "";
 
         const [statRes, playersRes] = await Promise.all([
@@ -156,11 +180,14 @@ window.AFL = (function () {
     }
 
     return {
+        STAT_OFFSET,
         getComp,
         compQuery,
         renderNav,
         escapeHtml,
         calcAge,
+        getOppRank,
+        matchesTier,
         loadCore,
         loadSeasonStats,
         loadSeasonMatches,

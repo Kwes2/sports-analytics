@@ -107,7 +107,7 @@
             document.getElementById("boxTitle").textContent = `${m[3]} (${m[1]}): ${ht} ${m[9] ?? ""} vs ${at} ${m[12] ?? ""} — ${meta.venues[m[4]] || ""}`;
             document.getElementById("boxWrap").style.display = "block";
 
-            const statKeys = meta.row_fields.slice(10);
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
             const boxCols = BOX_KEYS.map(k => columns.find(c => c.key === k)).filter(Boolean);
 
@@ -129,7 +129,7 @@
                     <td class="left player-cell sticky-col"><a href="./player.html?id=${encodeURIComponent(p[0])}${compQ}">${AFL.escapeHtml(p[1])}</a></td>
                     <td class="left">${AFL.escapeHtml(meta.teams[r[3]] || "")}</td>
                     ${boxCols.map(c => {
-                        const v = r[10 + idxMap[c.key]];
+                        const v = r[AFL.STAT_OFFSET + idxMap[c.key]];
                         return `<td>${v === null || v === undefined ? "&mdash;" : Number(v).toFixed(c.isRate ? c.decimals : 0)}</td>`;
                     }).join("")}
                 </tr>`;

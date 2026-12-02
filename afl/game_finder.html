@@ -96,7 +96,7 @@
                 val: g.querySelector(".crit-val").value.trim(),
             })).filter(c => c.val !== "").map(c => ({ ...c, num: Number(c.val) }));
 
-            const statKeys = meta.row_fields.slice(10);
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
             const found = [];
 
@@ -111,7 +111,7 @@
                     if (resV === "loss" && r[8] !== 0) continue;
 
                     const vals = {};
-                    for (let s = 0; s < statKeys.length; s++) vals[statKeys[s]] = r[10 + s];
+                    for (let s = 0; s < statKeys.length; s++) vals[statKeys[s]] = r[AFL.STAT_OFFSET + s];
                     vals.pts = (vals.g !== null && vals.b !== null) ? vals.g * 6 + vals.b : null;
                     vals.fk_diff = (vals.ff !== null && vals.fa !== null) ? vals.ff - vals.fa : null;
                     vals.ineff_disp = (vals.disp !== null && vals.ed !== null) ? vals.disp - vals.ed : null;

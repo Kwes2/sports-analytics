@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 from pathlib import Path
 import pandas as pd
@@ -150,6 +151,158 @@ def load_results_lookup(results_path: Path) -> tuple[dict[str, dict], dict[tuple
     return by_id, by_key
 
 
+def rank_teams_from_stats(team_stats: dict[str, tuple[int, int, int, int]], teams_in_season: list[str]) -> dict[str, int]:
+    """
+    Rank teams by (win_pct DESC, percentage DESC, team_name ASC).
+    team_stats[t] = (gp, pts, pf, pa), where win=4, draw=2, loss=0.
+    """
+    scored = []
+    for t in teams_in_season:
+        gp, pts, pf, pa = team_stats.get(t, (0, 0, 0, 0))
+        if gp == 0:
+            return {}
+        win_pct = pts / (4.0 * gp)
+        pct = (pf / pa * 100.0) if pa > 0 else 0.0
+        scored.append((win_pct, pct, t))
+    scored.sort(key=lambda x: (-x[0], -x[1], x[2]))
+    return {t: rank for rank, (_, _, t) in enumerate(scored, start=1)}
+
+
+def compute_all_match_rankings(all_matches: list[dict], teams_by_season: dict[int, list[str]]) -> dict[str, dict[str, dict[str, int]]]:
+    """
+    Compute 3 ranking maps for every match_id:
+      - eos: End-of-season H&A ladder rank
+      - std: Season-to-date H&A ladder rank at match time (Round 0/1 uses previous season final ladder)
+      - r20: Rolling last-20 H&A matches rank at match time
+    """
+    # 1. End-of-season H&A ladders
+    eos_ladders: dict[int, dict[str, int]] = {}
+    by_season = defaultdict(list)
+    for m in all_matches:
+        by_season[m["season"]].append(m)
+
+    for season, m_list in sorted(by_season.items()):
+        t_acc: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0, 0])  # gp, pts, pf, pa
+        for m in m_list:
+            if m["is_final"] == 1 or m["hs"] is None or m["as"] is None:
+                continue
+            ht, at, hs, aws = m["ht"], m["at"], m["hs"], m["as"]
+            t_acc[ht][0] += 1
+            t_acc[at][0] += 1
+            t_acc[ht][2] += hs
+            t_acc[ht][3] += aws
+            t_acc[at][2] += aws
+            t_acc[at][3] += hs
+            if hs > aws:
+                t_acc[ht][1] += 4
+            elif aws > hs:
+                t_acc[at][1] += 4
+            else:
+                t_acc[ht][1] += 2
+                t_acc[at][1] += 2
+
+        eos_ladders[season] = rank_teams_from_stats(
+            {k: tuple(v) for k, v in t_acc.items()}, teams_by_season[season]
+        )
+
+    # 2. Season-to-date (at match time) + Rolling-20 (H&A only)
+    seasons_sorted = sorted(by_season.keys())
+    std_acc_by_season: dict[int, dict[str, list[int]]] = {
+        s: defaultdict(lambda: [0, 0, 0, 0]) for s in seasons_sorted
+    }
+    rolling_hist: dict[str, deque[tuple[int, int, int]]] = defaultdict(lambda: deque(maxlen=20))
+
+    match_ranks: dict[str, dict[str, dict[str, int]]] = {}
+
+    # Process chronologically by date across all seasons
+    matches_by_date: dict[str, list[dict]] = defaultdict(list)
+    for m in sorted(all_matches, key=lambda x: (x["date"], x["id"])):
+        matches_by_date[m["date"]].append(m)
+
+    for mdate in sorted(matches_by_date.keys()):
+        day_matches = matches_by_date[mdate]
+
+        # Snapshot ranks BEFORE applying today's H&A results
+        for m in day_matches:
+            season = m["season"]
+            s_teams = teams_by_season[season]
+            prev_seasons = [s for s in seasons_sorted if s < season]
+            prev_ladder = eos_ladders.get(prev_seasons[-1], {}) if prev_seasons else {}
+
+            # EOS
+            eos_map = eos_ladders.get(season, {})
+
+            # STD: Round 0/1 uses previous season's final ladder; Round 2+ uses current season STD (fallback to prev if 0 GP)
+            if m["round_num"] is not None and m["round_num"] <= 1:
+                std_map = prev_ladder
+            else:
+                curr_acc = std_acc_by_season[season]
+                # Check if all teams have >= 1 game, else blend missing from prev_ladder
+                scored = []
+                all_ready = True
+                for t in s_teams:
+                    gp, pts, pf, pa = curr_acc.get(t, [0, 0, 0, 0])
+                    if gp > 0:
+                        win_pct = pts / (4.0 * gp)
+                        pct = (pf / pa * 100.0) if pa > 0 else 0.0
+                        scored.append((win_pct, pct, t))
+                    elif t in prev_ladder:
+                        # Place unplayed teams in relative previous-season order
+                        scored.append((0.5, 100.0 - prev_ladder[t] * 0.01, t))
+                    else:
+                        all_ready = False
+                if all_ready and len(scored) == len(s_teams):
+                    scored.sort(key=lambda x: (-x[0], -x[1], x[2]))
+                    std_map = {t: idx for idx, (_, _, t) in enumerate(scored, start=1)}
+                else:
+                    std_map = prev_ladder
+
+            # Rolling Last 20 (H&A only)
+            r20_scored = []
+            r20_ready = True
+            for t in s_teams:
+                hist = rolling_hist[t]
+                if not hist:
+                    r20_ready = False
+                    break
+                gp = len(hist)
+                pts = sum(x[0] for x in hist)
+                pf = sum(x[1] for x in hist)
+                pa = sum(x[2] for x in hist)
+                win_pct = pts / (4.0 * gp)
+                pct = (pf / pa * 100.0) if pa > 0 else 0.0
+                r20_scored.append((win_pct, pct, t))
+            if r20_ready and len(r20_scored) == len(s_teams):
+                r20_scored.sort(key=lambda x: (-x[0], -x[1], x[2]))
+                r20_map = {t: idx for idx, (_, _, t) in enumerate(r20_scored, start=1)}
+            else:
+                r20_map = {}
+
+            match_ranks[m["id"]] = {
+                "eos": {m["ht"]: eos_map.get(m["ht"]), m["at"]: eos_map.get(m["at"])},
+                "std": {m["ht"]: std_map.get(m["ht"]), m["at"]: std_map.get(m["at"])},
+                "r20": {m["ht"]: r20_map.get(m["ht"]), m["at"]: r20_map.get(m["at"])},
+            }
+
+        # Apply today's concluded H&A results to STD & Rolling-20 histories
+        for m in day_matches:
+            if m["is_final"] == 1 or m["hs"] is None or m["as"] is None:
+                continue
+            season = m["season"]
+            ht, at, hs, aws = m["ht"], m["at"], m["hs"], m["as"]
+            h_pts = 4 if hs > aws else (2 if hs == aws else 0)
+            a_pts = 4 if aws > hs else (2 if aws == hs else 0)
+
+            for team, pts, pf, pa in ((ht, h_pts, hs, aws), (at, a_pts, aws, hs)):
+                std_acc_by_season[season][team][0] += 1
+                std_acc_by_season[season][team][1] += pts
+                std_acc_by_season[season][team][2] += pf
+                std_acc_by_season[season][team][3] += pa
+                rolling_hist[team].append((pts, pf, pa))
+
+    return match_ranks
+
+
 def build_comp(comp_name: str, raw_dir: Path, web_dir: Path) -> None:
     stats_path = raw_dir / "player_stats_all.parquet"
     details_path = raw_dir / "player_details.parquet"
@@ -189,7 +342,6 @@ def build_comp(comp_name: str, raw_dir: Path, web_dir: Path) -> None:
     team_to_idx = {t: i for i, t in enumerate(teams)}
     venue_to_idx = {v: i for i, v in enumerate(venues)}
 
-    # Player registry
     if not details_df.empty and "providerId" in details_df.columns:
         details_df = details_df[details_df["providerId"].notna()].copy()
         details_map = (
@@ -210,7 +362,6 @@ def build_comp(comp_name: str, raw_dir: Path, web_dir: Path) -> None:
 
     players_payload = []
     positions_set = set()
-
     for pid in player_ids:
         det = details_map.get(pid, {})
         lat = latest_rows.get(pid, {})
@@ -246,79 +397,93 @@ def build_comp(comp_name: str, raw_dir: Path, web_dir: Path) -> None:
 
     seasons = sorted(stats_df["season"].dropna().astype(int).unique().tolist())
 
-    for season in seasons:
-        sub = stats_df[stats_df["season"] == season].copy()
+    # Collect all matches across all seasons for cross-season Rolling-20 & STD fallback
+    match_cols = [
+        "providerId", "season", "match_date", "round.roundNumber", "round.name",
+        "venue.name", "home.team.name", "away.team.name", "is_final", "status",
+    ]
+    all_m_df = (
+        stats_df[match_cols]
+        .drop_duplicates("providerId")
+        .sort_values(["match_date", "providerId"])
+        .reset_index(drop=True)
+    )
 
-        # Build matches_YYYY.json from unique matches in this season
-        match_cols = [
-            "providerId",
-            "match_date",
-            "round.roundNumber",
-            "round.name",
-            "venue.name",
-            "home.team.name",
-            "away.team.name",
-            "is_final",
-            "status",
-        ]
-        m_df = (
-            sub[match_cols]
-            .drop_duplicates("providerId")
-            .sort_values(["match_date", "providerId"])
-            .reset_index(drop=True)
+    all_matches_meta: list[dict] = []
+    teams_by_season: dict[int, list[str]] = {}
+    for s in seasons:
+        s_sub = stats_df[stats_df["season"] == s]
+        s_teams = sorted(
+            pd.concat([s_sub["home.team.name"].dropna(), s_sub["away.team.name"].dropna()])
+            .astype(str).unique().tolist()
         )
+        teams_by_season[s] = s_teams
+
+    for _, m in all_m_df.iterrows():
+        mid = str(m["providerId"])
+        mdate = str(m["match_date"])
+        ht_name = str(m["home.team.name"])
+        at_name = str(m["away.team.name"])
+        scores = res_by_id.get(mid) or res_by_key.get((mdate, ht_name, at_name)) or {}
+        all_matches_meta.append({
+            "id": mid,
+            "season": int(m["season"]),
+            "date": mdate,
+            "round_num": clean_num(m["round.roundNumber"], 0),
+            "round_name": first_valid(m["round.name"]) or "",
+            "venue": str(m["venue.name"]) if pd.notna(m["venue.name"]) else "",
+            "ht": ht_name,
+            "at": at_name,
+            "hg": scores.get("hg"),
+            "hb": scores.get("hb"),
+            "hs": scores.get("hs"),
+            "ag": scores.get("ag"),
+            "ab": scores.get("ab"),
+            "as": scores.get("as"),
+            "is_final": int(m["is_final"]),
+            "status": first_valid(m["status"]) or "",
+        })
+
+    match_ranks = compute_all_match_rankings(all_matches_meta, teams_by_season)
+    matches_by_season_map: dict[int, list[dict]] = defaultdict(list)
+    for m in all_matches_meta:
+        matches_by_season_map[m["season"]].append(m)
+
+    for season in seasons:
+        sub = stats_df[stats_df["season"] == season]
+        s_matches = matches_by_season_map[season]
 
         match_id_to_idx: dict[str, int] = {}
-        match_id_to_scores: dict[str, dict] = {}
+        match_id_to_obj: dict[str, dict] = {}
         matches_payload = []
 
-        for m_idx, m in m_df.iterrows():
-            mid = str(m["providerId"])
-            mdate = str(m["match_date"])
-            ht_name = str(m["home.team.name"])
-            at_name = str(m["away.team.name"])
-            scores = res_by_id.get(mid) or res_by_key.get((mdate, ht_name, at_name)) or {}
-
+        for m_idx, m in enumerate(s_matches):
+            mid = m["id"]
             match_id_to_idx[mid] = m_idx
-            match_id_to_scores[mid] = scores
-
-            matches_payload.append(
-                [
-                    mid,
-                    mdate,
-                    clean_num(m["round.roundNumber"], 0),
-                    first_valid(m["round.name"]) or "",
-                    venue_to_idx.get(str(m["venue.name"]), -1) if pd.notna(m["venue.name"]) else -1,
-                    team_to_idx.get(ht_name, -1),
-                    team_to_idx.get(at_name, -1),
-                    scores.get("hg"),
-                    scores.get("hb"),
-                    scores.get("hs"),
-                    scores.get("ag"),
-                    scores.get("ab"),
-                    scores.get("as"),
-                    int(m["is_final"]),
-                    first_valid(m["status"]) or "",
-                ]
-            )
+            match_id_to_obj[mid] = m
+            matches_payload.append([
+                mid, m["date"], m["round_num"], m["round_name"],
+                venue_to_idx.get(m["venue"], -1),
+                team_to_idx.get(m["ht"], -1),
+                team_to_idx.get(m["at"], -1),
+                m["hg"], m["hb"], m["hs"], m["ag"], m["ab"], m["as"],
+                m["is_final"], m["status"],
+            ])
 
         rows = []
         for _, r in sub.iterrows():
             mid = str(r["providerId"])
             m_idx = match_id_to_idx[mid]
+            m_obj = match_id_to_obj[mid]
             p_idx = player_to_idx[str(r["player.playerId"])]
             t_name = str(r["team.name"]) if pd.notna(r["team.name"]) else ""
-            ht_name = str(r["home.team.name"]) if pd.notna(r["home.team.name"]) else ""
-            at_name = str(r["away.team.name"]) if pd.notna(r["away.team.name"]) else ""
-
             is_home = int(r["is_home"])
-            opp_name = at_name if is_home == 1 else ht_name
+            opp_name = m_obj["at"] if is_home == 1 else m_obj["ht"]
             t_idx = team_to_idx.get(t_name, -1)
             o_idx = team_to_idx.get(opp_name, -1)
             v_idx = venue_to_idx.get(str(r["venue.name"]), -1) if pd.notna(r["venue.name"]) else -1
 
-            sc = match_id_to_scores.get(mid, {})
-            hs, aws = sc.get("hs"), sc.get("as")
+            hs, aws = m_obj["hs"], m_obj["as"]
             if hs is not None and aws is not None:
                 team_sc, opp_sc = (hs, aws) if is_home == 1 else (aws, hs)
                 margin = int(team_sc - opp_sc)
@@ -327,17 +492,15 @@ def build_comp(comp_name: str, raw_dir: Path, web_dir: Path) -> None:
                 margin = None
                 res_code = None
 
+            rk = match_ranks.get(mid, {})
+            r_eos = rk.get("eos", {}).get(opp_name)
+            r_std = rk.get("std", {}).get(opp_name)
+            r_r20 = rk.get("r20", {}).get(opp_name)
+
             base = [
-                p_idx,
-                m_idx,
-                str(r["match_date"]),
-                t_idx,
-                o_idx,
-                v_idx,
-                is_home,
-                int(r["is_final"]),
-                res_code,
-                margin,
+                p_idx, m_idx, str(r["match_date"]), t_idx, o_idx, v_idx,
+                is_home, int(r["is_final"]), res_code, margin,
+                r_eos, r_std, r_r20,
             ]
             stat_vals = [clean_num(r.get(raw_col), dec) for _, raw_col, dec in STAT_COLUMNS]
             rows.append(base + stat_vals)
@@ -350,17 +513,19 @@ def build_comp(comp_name: str, raw_dir: Path, web_dir: Path) -> None:
         print(f"[{comp_name}] Wrote {out_file.name}: {len(rows):,} rows + {len(matches_payload)} matches")
 
     meta = {
-        "schema_version": 3,
+        "schema_version": 4,
         "comp": comp_name,
         "built_at": datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
         "seasons": seasons,
+        "season_team_counts": {str(s): len(teams_by_season[s]) for s in seasons},
         "default_season": max(seasons),
         "min_date": str(stats_df["match_date"].min()),
         "max_date": str(stats_df["match_date"].max()),
         "teams": teams,
         "venues": venues,
         "positions": sorted(positions_set),
-        "row_fields": ["p", "m", "d", "t", "o", "v", "h", "f", "res", "mar"] + [k for k, _, _ in STAT_COLUMNS],
+        "row_fields": ["p", "m", "d", "t", "o", "v", "h", "f", "res", "mar", "r_eos", "r_std", "r_r20"]
+        + [k for k, _, _ in STAT_COLUMNS],
     }
 
     (web_dir / "meta.json").write_text(json.dumps(meta, separators=(",", ":")), encoding="utf-8")

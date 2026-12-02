@@ -70,27 +70,39 @@
                     <option value="blowout">Big Margins (&ge; 30 pts)</option>
                 </select>
             </div>
-            <div class="filter-group">
-                <label for="oppSelect">Opponent:</label>
-                <select id="oppSelect"><option value="ALL">All Opponents</option></select>
-            </div>
         </div>
 
         <div class="filter-row">
             <div class="filter-group">
-                <label for="posSelect">Position:</label>
-                <select id="posSelect"><option value="ALL">All Positions</option></select>
+                <label for="oppTierSelect">Opponent Tier:</label>
+                <select id="oppTierSelect">
+                    <option value="all">All Opponents</option>
+                    <option value="top4">vs Top 4 Sides</option>
+                    <option value="top6">vs Top 6 Sides</option>
+                    <option value="top8">vs Top 8 Sides</option>
+                    <option value="bot8">vs Bottom 8 Sides</option>
+                    <option value="bot6">vs Bottom 6 Sides</option>
+                    <option value="bot4">vs Bottom 4 Sides</option>
+                </select>
             </div>
             <div class="filter-group">
-                <label for="playerSearch">Player:</label>
-                <input type="text" id="playerSearch" placeholder="Search name...">
+                <label for="rankMethodSelect">Tier Ranking Method:</label>
+                <select id="rankMethodSelect">
+                    <option value="r20">Rolling Last 20 (H&amp;A)</option>
+                    <option value="std">At Time of Match (Ladder)</option>
+                    <option value="eos">End-of-Season Ladder</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="posSelect">Position:</label>
+                <select id="posSelect"><option value="ALL">All Positions</option></select>
             </div>
             <div class="filter-group">
                 <label for="minGames">Min Games:</label>
                 <input type="number" id="minGames" value="5" min="1" max="500" style="width: 55px;">
             </div>
             <div class="filter-group">
-                <label><input type="checkbox" id="excludeZeroTog" checked> Exclude 0% Time on Ground</label>
+                <label><input type="checkbox" id="excludeZeroTog" checked> Exclude 0% TOG</label>
             </div>
             <div class="filter-group">
                 <button type="button" id="resetBtn">Reset Filters</button>
@@ -104,6 +116,15 @@
                 <button type="button" id="teamsNoneBtn">Clear All</button>
             </div>
             <div class="checkbox-grid" id="teamCheckboxes"></div>
+        </details>
+
+        <details>
+            <summary>Filter Opponents (<span id="oppCountLabel">All</span>)</summary>
+            <div class="mini-actions">
+                <button type="button" id="oppsAllBtn">Select All</button>
+                <button type="button" id="oppsNoneBtn">Clear All</button>
+            </div>
+            <div class="checkbox-grid" id="oppCheckboxes"></div>
         </details>
 
         <details>
@@ -123,6 +144,10 @@
     </div>
 
     <div class="status-bar">
+        <div class="filter-group">
+            <label for="playerSearch">Player:</label>
+            <input type="text" id="playerSearch" class="quick-search-input" placeholder="Quick filter (e.g. nick)...">
+        </div>
         <span id="statusText">Loading metadata...</span>
         <button type="button" id="exportCsvBtn">Export CSV</button>
     </div>
@@ -149,7 +174,7 @@
         };
 
         let meta = null, columns = [], players = [];
-        let selectedTeams = new Set(), visibleCols = new Set();
+        let selectedTeams = new Set(), selectedOpps = new Set(), visibleCols = new Set();
         let sortCol = "disp", sortDir = "desc";
         let aggregatedPlayers = [], lastRenderedRows = [], lastMatchedRowCount = null;
 
@@ -161,13 +186,16 @@
             venueSelect: document.getElementById("venueSelect"),
             stageSelect: document.getElementById("stageSelect"),
             resultSelect: document.getElementById("resultSelect"),
-            oppSelect: document.getElementById("oppSelect"),
+            oppTierSelect: document.getElementById("oppTierSelect"),
+            rankMethodSelect: document.getElementById("rankMethodSelect"),
             posSelect: document.getElementById("posSelect"),
             playerSearch: document.getElementById("playerSearch"),
             minGames: document.getElementById("minGames"),
             excludeZeroTog: document.getElementById("excludeZeroTog"),
             teamCheckboxes: document.getElementById("teamCheckboxes"),
             teamCountLabel: document.getElementById("teamCountLabel"),
+            oppCheckboxes: document.getElementById("oppCheckboxes"),
+            oppCountLabel: document.getElementById("oppCountLabel"),
             columnCheckboxes: document.getElementById("columnCheckboxes"),
             colCountLabel: document.getElementById("colCountLabel"),
             statusText: document.getElementById("statusText"),
@@ -175,13 +203,33 @@
             tableBody: document.getElementById("tableBody"),
         };
 
-        function updateTeamCountLabel() {
+        function updateCountLabels() {
             const total = meta.teams.length;
             els.teamCountLabel.textContent = selectedTeams.size === total ? `All ${total}` : `${selectedTeams.size} / ${total}`;
+            els.oppCountLabel.textContent = selectedOpps.size === total ? `All ${total}` : `${selectedOpps.size} / ${total}`;
         }
 
         function updateColCountLabel() {
             els.colCountLabel.textContent = visibleCols.size === columns.length ? `All ${columns.length}` : `${visibleCols.size} / ${columns.length}`;
+        }
+
+        function buildTeamGrid(container, setRef, onUpdate) {
+            meta.teams.forEach((team, idx) => {
+                setRef.add(idx);
+                const lbl = document.createElement("label");
+                const cb = document.createElement("input");
+                cb.type = "checkbox";
+                cb.checked = true;
+                cb.dataset.teamIdx = String(idx);
+                cb.addEventListener("change", () => {
+                    if (cb.checked) setRef.add(idx);
+                    else setRef.delete(idx);
+                    onUpdate();
+                });
+                lbl.appendChild(cb);
+                lbl.appendChild(document.createTextNode(team));
+                container.appendChild(lbl);
+            });
         }
 
         function initControls() {
@@ -199,12 +247,6 @@
                 opt.textContent = v;
                 els.venueSelect.appendChild(opt);
             });
-            meta.teams.forEach((t, idx) => {
-                const opt = document.createElement("option");
-                opt.value = String(idx);
-                opt.textContent = t;
-                els.oppSelect.appendChild(opt);
-            });
             meta.positions.forEach(p => {
                 const opt = document.createElement("option");
                 opt.value = p;
@@ -212,24 +254,9 @@
                 els.posSelect.appendChild(opt);
             });
 
-            meta.teams.forEach((team, idx) => {
-                selectedTeams.add(idx);
-                const lbl = document.createElement("label");
-                const cb = document.createElement("input");
-                cb.type = "checkbox";
-                cb.checked = true;
-                cb.dataset.teamIdx = String(idx);
-                cb.addEventListener("change", () => {
-                    if (cb.checked) selectedTeams.add(idx);
-                    else selectedTeams.delete(idx);
-                    updateTeamCountLabel();
-                    refreshTable();
-                });
-                lbl.appendChild(cb);
-                lbl.appendChild(document.createTextNode(team));
-                els.teamCheckboxes.appendChild(lbl);
-            });
-            updateTeamCountLabel();
+            buildTeamGrid(els.teamCheckboxes, selectedTeams, () => { updateCountLabels(); refreshTable(); });
+            buildTeamGrid(els.oppCheckboxes, selectedOpps, () => { updateCountLabels(); refreshTable(); });
+            updateCountLabels();
 
             visibleCols = new Set(columns.map(c => c.key));
             columns.forEach(col => {
@@ -280,26 +307,42 @@
                 });
             });
 
-            [els.fromDate, els.toDate, els.splitSelect, els.venueSelect, els.stageSelect,
-             els.resultSelect, els.oppSelect, els.excludeZeroTog].forEach(el => {
+            // Auto-lower Min Games to 1 when switching to narrow slices like Finals Only or Top/Bottom tiers
+            els.stageSelect.addEventListener("change", () => {
+                if (els.stageSelect.value === "finals" && Number(els.minGames.value) > 1) {
+                    els.minGames.value = "1";
+                }
+                refreshTable();
+            });
+            els.oppTierSelect.addEventListener("change", () => {
+                if (els.oppTierSelect.value !== "all" && Number(els.minGames.value) > 3) {
+                    els.minGames.value = "1";
+                }
+                refreshTable();
+            });
+
+            [els.fromDate, els.toDate, els.splitSelect, els.venueSelect,
+             els.resultSelect, els.rankMethodSelect, els.excludeZeroTog].forEach(el => {
                 el.addEventListener("change", refreshTable);
             });
             [els.statMode, els.posSelect, els.minGames].forEach(el => el.addEventListener("change", () => renderTable()));
             els.playerSearch.addEventListener("input", () => renderTable());
 
             document.getElementById("teamsAllBtn").addEventListener("click", () => {
-                els.teamCheckboxes.querySelectorAll("input").forEach(cb => {
-                    cb.checked = true;
-                    selectedTeams.add(Number(cb.dataset.teamIdx));
-                });
-                updateTeamCountLabel();
-                refreshTable();
+                els.teamCheckboxes.querySelectorAll("input").forEach(cb => { cb.checked = true; selectedTeams.add(Number(cb.dataset.teamIdx)); });
+                updateCountLabels(); refreshTable();
             });
             document.getElementById("teamsNoneBtn").addEventListener("click", () => {
                 els.teamCheckboxes.querySelectorAll("input").forEach(cb => { cb.checked = false; });
-                selectedTeams.clear();
-                updateTeamCountLabel();
-                refreshTable();
+                selectedTeams.clear(); updateCountLabels(); refreshTable();
+            });
+            document.getElementById("oppsAllBtn").addEventListener("click", () => {
+                els.oppCheckboxes.querySelectorAll("input").forEach(cb => { cb.checked = true; selectedOpps.add(Number(cb.dataset.teamIdx)); });
+                updateCountLabels(); refreshTable();
+            });
+            document.getElementById("oppsNoneBtn").addEventListener("click", () => {
+                els.oppCheckboxes.querySelectorAll("input").forEach(cb => { cb.checked = false; });
+                selectedOpps.clear(); updateCountLabels(); refreshTable();
             });
 
             document.getElementById("resetBtn").addEventListener("click", () => {
@@ -310,16 +353,15 @@
                 els.venueSelect.value = "ALL";
                 els.stageSelect.value = "all";
                 els.resultSelect.value = "all";
-                els.oppSelect.value = "ALL";
+                els.oppTierSelect.value = "all";
+                els.rankMethodSelect.value = "r20";
                 els.posSelect.value = "ALL";
                 els.playerSearch.value = "";
                 els.minGames.value = "5";
                 els.excludeZeroTog.checked = true;
-                els.teamCheckboxes.querySelectorAll("input").forEach(cb => {
-                    cb.checked = true;
-                    selectedTeams.add(Number(cb.dataset.teamIdx));
-                });
-                updateTeamCountLabel();
+                els.teamCheckboxes.querySelectorAll("input").forEach(cb => { cb.checked = true; selectedTeams.add(Number(cb.dataset.teamIdx)); });
+                els.oppCheckboxes.querySelectorAll("input").forEach(cb => { cb.checked = true; selectedOpps.add(Number(cb.dataset.teamIdx)); });
+                updateCountLabels();
                 document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b.dataset.preset === "2026"));
                 refreshTable();
             });
@@ -358,10 +400,11 @@
             const venueVal = els.venueSelect.value;
             const stage = els.stageSelect.value;
             const resFilter = els.resultSelect.value;
-            const oppFilter = els.oppSelect.value;
+            const oppTier = els.oppTierSelect.value;
+            const rankMethod = els.rankMethodSelect.value;
             const excludeZero = els.excludeZeroTog.checked;
 
-            const OFFSET = 10; // [p, m, d, t, o, v, h, f, res, mar, ...stats]
+            const OFFSET = AFL.STAT_OFFSET;
             const statKeys = meta.row_fields.slice(OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
             const togPos = OFFSET + idxMap["tog"];
@@ -369,13 +412,17 @@
             const aggMap = new Map();
             let matchedRowCount = 0;
 
-            for (const rows of seasonArrays) {
+            for (let yi = 0; yi < yearsNeeded.length; yi++) {
+                const yr = yearsNeeded[yi];
+                const rows = seasonArrays[yi];
+                const nTeams = (meta.season_team_counts && meta.season_team_counts[String(yr)]) || meta.teams.length;
+
                 for (let i = 0; i < rows.length; i++) {
                     const r = rows[i];
                     const d = r[2];
                     if (d < fromDate || d > toDate) continue;
                     if (!selectedTeams.has(r[3])) continue;
-                    if (oppFilter !== "ALL" && r[4] !== Number(oppFilter)) continue;
+                    if (!selectedOpps.has(r[4])) continue;
                     if (venueVal !== "ALL" && r[5] !== Number(venueVal)) continue;
                     if (split === "home" && r[6] !== 1) continue;
                     if (split === "away" && r[6] !== 0) continue;
@@ -385,6 +432,10 @@
                     if (resFilter === "loss" && r[8] !== 0) continue;
                     if (resFilter === "close" && (r[9] === null || Math.abs(r[9]) > 12)) continue;
                     if (resFilter === "blowout" && (r[9] === null || Math.abs(r[9]) < 30)) continue;
+                    if (oppTier !== "all") {
+                        const oppRank = AFL.getOppRank(r, rankMethod);
+                        if (!AFL.matchesTier(oppRank, nTeams, oppTier)) continue;
+                    }
                     if (excludeZero && (!r[togPos] || r[togPos] <= 0)) continue;
 
                     matchedRowCount++;
@@ -437,7 +488,6 @@
                     _sums: entry.sums,
                     _counts: entry.counts,
                     _idxMap: idxMap,
-                    _statKeys: statKeys,
                 });
             }
 
@@ -447,14 +497,12 @@
 
         function computeModeRows(baseRows, mode) {
             const avgCols = columns.filter(c => c.group === "avg" && c.key !== "gp");
-
             const out = baseRows.map(base => {
                 const r = Object.assign({}, base);
                 const sums = base._sums, cnts = base._counts, m = base._idxMap;
                 const togSum = sums[m["tog"]];
-
-                const getSum = (k) => (m[k] !== undefined && cnts[m[k]] > 0) ? sums[m[k]] : null;
-                const getCnt = (k) => (m[k] !== undefined) ? cnts[m[k]] : 0;
+                const getSum = k => (m[k] !== undefined && cnts[m[k]] > 0) ? sums[m[k]] : null;
+                const getCnt = k => (m[k] !== undefined) ? cnts[m[k]] : 0;
 
                 for (const col of avgCols) {
                     const k = col.key;
@@ -467,15 +515,9 @@
                     }
                 }
 
-                // Derived metrics
                 const gS = getSum("g"), bS = getSum("b"), sagS = getSum("sag");
                 const dispS = getSum("disp"), edS = getSum("ed"), mkS = getSum("mk"), cmS = getSum("cm");
                 const ffS = getSum("ff"), faS = getSum("fa"), mgS = getSum("mg");
-
-                const ptsTotal = (gS !== null && bS !== null) ? (gS * 6 + bS) : null;
-                const fkDiffTotal = (ffS !== null && faS !== null) ? (ffS - faS) : null;
-                const ineffTotal = (dispS !== null && edS !== null) ? (dispS - edS) : null;
-                const uncontMkTotal = (mkS !== null && cmS !== null) ? (mkS - cmS) : null;
 
                 const scaleCounting = (tot, cnt) => {
                     if (tot === null || cnt === 0) return null;
@@ -484,10 +526,10 @@
                     return tot / cnt;
                 };
 
-                r.pts = scaleCounting(ptsTotal, getCnt("g"));
-                r.fk_diff = scaleCounting(fkDiffTotal, getCnt("ff"));
-                r.ineff_disp = scaleCounting(ineffTotal, getCnt("ed"));
-                r.uncont_mk = scaleCounting(uncontMkTotal, getCnt("cm"));
+                r.pts = scaleCounting((gS !== null && bS !== null) ? (gS * 6 + bS) : null, getCnt("g"));
+                r.fk_diff = scaleCounting((ffS !== null && faS !== null) ? (ffS - faS) : null, getCnt("ff"));
+                r.ineff_disp = scaleCounting((dispS !== null && edS !== null) ? (dispS - edS) : null, getCnt("ed"));
+                r.uncont_mk = scaleCounting((mkS !== null && cmS !== null) ? (mkS - cmS) : null, getCnt("cm"));
                 r.tga = (gS !== null && sagS !== null && sagS > 0) ? (gS / sagS) * 100 : null;
                 r.tde = (edS !== null && dispS !== null && dispS > 0) ? (edS / dispS) * 100 : null;
                 r.mg_per_disp = (mgS !== null && dispS !== null && dispS > 0) ? (mgS / dispS) : null;
@@ -495,7 +537,6 @@
             });
 
             if (mode === "pct") {
-                // Group by position (fallback to all players if group < 5)
                 const byPos = new Map();
                 for (const r of out) {
                     if (!byPos.has(r.pos)) byPos.set(r.pos, []);
@@ -534,7 +575,6 @@
             });
 
             const computedRows = computeModeRows(preFiltered, mode);
-
             const activeCols = columns.filter(c => visibleCols.has(c.key));
             const detailCount = activeCols.filter(c => c.group === "details").length;
             const avgCount = activeCols.filter(c => c.group === "avg").length;
@@ -624,15 +664,18 @@
 
             els.tableBody.innerHTML = rowsHtml.join("");
             const matchInfo = typeof lastMatchedRowCount === "number" ? ` across ${lastMatchedRowCount.toLocaleString()} player-game logs` : "";
-            els.statusText.textContent = `Showing ${computedRows.length.toLocaleString()} players${matchInfo}.`;
+            let extraHint = "";
+            if (computedRows.length === 0 && aggregatedPlayers.length > 0) {
+                const maxGp = Math.max(...aggregatedPlayers.map(x => x.gp));
+                extraHint = ` (Min Games = ${minGp} hid all ${aggregatedPlayers.length} players; max games in selection is ${maxGp})`;
+            }
+            els.statusText.textContent = `Showing ${computedRows.length.toLocaleString()} players${matchInfo}${extraHint}.`;
         }
 
         async function boot() {
             try {
                 const loaded = await AFL.loadCore();
-                meta = loaded.meta;
-                columns = loaded.columns;
-                players = loaded.players;
+                meta = loaded.meta; columns = loaded.columns; players = loaded.players;
                 initControls();
                 await refreshTable();
             } catch (err) {
