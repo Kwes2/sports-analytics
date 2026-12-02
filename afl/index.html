@@ -8,7 +8,7 @@
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
             margin: 0;
-            padding: 10px 20px 40px 20px;
+            padding: 10px 20px 30px 20px;
             background-color: #fff;
             color: #222;
             font-size: 13px;
@@ -45,17 +45,16 @@
             margin: 0 0 12px 0;
         }
 
-        /* Early-2000s Filter Box */
         .filter-panel {
             border: 1px solid #bbb;
             background: #f6f6f6;
             padding: 10px 12px;
-            margin-bottom: 12px;
+            margin-bottom: 10px;
         }
         .filter-row {
             display: flex;
             flex-wrap: wrap;
-            gap: 12px 18px;
+            gap: 10px 18px;
             align-items: center;
             margin-bottom: 8px;
         }
@@ -108,7 +107,7 @@
         }
         .checkbox-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
             gap: 3px 10px;
             margin-top: 6px;
             font-size: 12px;
@@ -137,19 +136,27 @@
             color: #444;
         }
 
-        /* Classic Reference Table */
+        /* Scrollable container so sticky header rows & sticky player column work together */
         .table-wrap {
-            overflow-x: auto;
-            border: 1px solid #aaa;
+            max-height: 74vh;
+            overflow: auto;
+            border: 1px solid #999;
+            background: #fff;
         }
         table {
-            border-collapse: collapse;
+            border-collapse: separate;
+            border-spacing: 0;
             width: 100%;
             font-size: 12px;
             font-variant-numeric: tabular-nums;
         }
         thead tr.group-row th {
-            background: #dcdcdc;
+            position: sticky;
+            top: 0;
+            z-index: 4;
+            height: 23px;
+            box-sizing: border-box;
+            background: #d8d8d8;
             border-bottom: 1px solid #999;
             text-align: center;
             font-size: 11px;
@@ -158,10 +165,13 @@
             padding: 3px 6px;
         }
         thead tr.col-row th {
+            position: sticky;
+            top: 23px;
+            z-index: 4;
             background: #eee;
             border-bottom: 2px solid #666;
             border-right: 1px solid #ccc;
-            padding: 4px 6px;
+            padding: 5px 7px;
             text-align: right;
             white-space: nowrap;
             cursor: pointer;
@@ -177,10 +187,35 @@
             background: #d5e2f2;
             color: #000;
         }
+
+        /* Sticky first column (Player Name) on horizontal scroll */
+        th.sticky-col, td.sticky-col {
+            position: sticky;
+            left: 0;
+            border-right: 2px solid #999 !important;
+        }
+        thead tr.col-row th.sticky-col {
+            z-index: 6;
+            background: #e6e6e6;
+        }
+        thead tr.col-row th.sticky-col.sorted {
+            background: #d5e2f2;
+        }
+        tbody td.sticky-col {
+            z-index: 2;
+            background: #fff;
+        }
+        tbody tr:nth-child(even) td.sticky-col {
+            background: #f9f9f9;
+        }
+        tbody tr:hover td.sticky-col {
+            background: #ffffd8;
+        }
+
         tbody td {
             border-bottom: 1px solid #ddd;
             border-right: 1px solid #eee;
-            padding: 3px 6px;
+            padding: 3px 7px;
             text-align: right;
             white-space: nowrap;
         }
@@ -191,15 +226,43 @@
             font-weight: 600;
             color: #004499;
         }
-        tbody tr:nth-child(even) {
+        tbody tr:nth-child(even) td {
             background: #f9f9f9;
         }
-        tbody tr:hover {
+        tbody tr:hover td {
             background: #ffffd8;
         }
         .section-divider {
             border-left: 2px solid #888 !important;
         }
+
+        /* Floating Tooltip */
+        #statTooltip {
+            position: fixed;
+            display: none;
+            z-index: 9999;
+            max-width: 300px;
+            background: #222;
+            color: #fff;
+            border: 1px solid #000;
+            padding: 7px 9px;
+            font-size: 12px;
+            line-height: 1.4;
+            pointer-events: none;
+            box-shadow: 2px 2px 6px rgba(0,0,0,0.25);
+        }
+        #statTooltip .tt-title {
+            font-weight: bold;
+            margin-bottom: 3px;
+        }
+        #statTooltip .tt-dir {
+            font-size: 11px;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+        #statTooltip .dir-higher { color: #8be28b; }
+        #statTooltip .dir-lower { color: #ff9c9c; }
+        #statTooltip .dir-neutral { color: #cccccc; }
     </style>
 </head>
 <body>
@@ -216,7 +279,7 @@
     </header>
 
     <h1>AFL Player Statistics &amp; Splits</h1>
-    <p class="subtitle">Official AFL match-level player averages (2012–2026). Filter by date range, venue/home-away split, club, or toggle columns below.</p>
+    <p class="subtitle">Official AFL match-level player averages (2012–2026). Hover any column header for stat definitions and whether higher or lower is better.</p>
 
     <div class="filter-panel">
         <div class="filter-row">
@@ -273,11 +336,11 @@
                 <input type="text" id="playerSearch" placeholder="Search name...">
             </div>
             <div class="filter-group">
-                <label for="minGames">Min GP:</label>
+                <label for="minGames">Min Games Played:</label>
                 <input type="number" id="minGames" value="5" min="1" max="400" style="width: 55px;">
             </div>
             <div class="filter-group">
-                <label><input type="checkbox" id="excludeZeroTog" checked> Exclude 0% TOG</label>
+                <label><input type="checkbox" id="excludeZeroTog" checked> Exclude 0% Time on Ground</label>
             </div>
             <div class="filter-group">
                 <button type="button" id="resetBtn">Reset Filters</button>
@@ -294,10 +357,10 @@
         </details>
 
         <details>
-            <summary>Show / Hide Columns</summary>
+            <summary>Show / Hide Columns (<span id="colCountLabel">All</span>)</summary>
             <div class="mini-actions">
-                <button type="button" id="colsDefaultBtn">Default Columns</button>
-                <button type="button" id="colsAllBtn">All Columns</button>
+                <button type="button" id="colsAllBtn">Show All Columns</button>
+                <button type="button" id="colsNoneBtn">Player Name Only</button>
             </div>
             <div class="checkbox-grid" id="columnCheckboxes"></div>
         </details>
@@ -315,57 +378,22 @@
         </table>
     </div>
 
+    <div id="statTooltip"></div>
+
     <script>
     (function () {
         const DATA_BASE = "./data/web";
 
-        // Column definitions: detail columns + computed per-game average columns
-        const COLUMNS = [
-            // Player & Details
-            { key: "name",       label: "Player",   group: "details", align: "left",  defaultOn: true,  type: "str", locked: true },
-            { key: "team",       label: "Team",     group: "details", align: "left",  defaultOn: true,  type: "str" },
-            { key: "pos",        label: "Pos",      group: "details", align: "left",  defaultOn: true,  type: "str" },
-            { key: "jumper",     label: "#",        group: "details", align: "right", defaultOn: true,  type: "num", decimals: 0 },
-            { key: "age",        label: "Age",      group: "details", align: "right", defaultOn: true,  type: "num", decimals: 1 },
-            { key: "height",     label: "Ht(cm)",   group: "details", align: "right", defaultOn: true,  type: "num", decimals: 0 },
-            { key: "draft_yr",   label: "DraftYr",  group: "details", align: "right", defaultOn: false, type: "num", decimals: 0 },
-            { key: "draft_pick", label: "Pick",     group: "details", align: "right", defaultOn: false, type: "num", decimals: 0 },
-            { key: "debut_yr",   label: "Debut",    group: "details", align: "right", defaultOn: false, type: "num", decimals: 0 },
-
-            // Match Sample & Averages
-            { key: "gp",         label: "GP",       group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 0 },
-            { key: "tog",        label: "TOG%",     group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 1 },
-            { key: "disp",       label: "Disp",     group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 1 },
-            { key: "k",          label: "Kicks",    group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 1 },
-            { key: "hb",         label: "HB",       group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 1 },
-            { key: "mk",         label: "Marks",    group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 1 },
-            { key: "g",          label: "Goals",    group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 2 },
-            { key: "b",          label: "Beh",      group: "avg",     align: "right", defaultOn: false, type: "num", decimals: 2 },
-            { key: "tk",         label: "Tack",     group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 1 },
-            { key: "ho",         label: "HO",       group: "avg",     align: "right", defaultOn: false, type: "num", decimals: 1 },
-            { key: "cl",         label: "Clear",    group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 1 },
-            { key: "cp",         label: "CP",       group: "avg",     align: "right", defaultOn: false, type: "num", decimals: 1 },
-            { key: "up",         label: "UP",       group: "avg",     align: "right", defaultOn: false, type: "num", decimals: 1 },
-            { key: "i50",        label: "I50",      group: "avg",     align: "right", defaultOn: false, type: "num", decimals: 1 },
-            { key: "r50",        label: "R50",      group: "avg",     align: "right", defaultOn: false, type: "num", decimals: 1 },
-            { key: "int",        label: "Int",      group: "avg",     align: "right", defaultOn: false, type: "num", decimals: 1 },
-            { key: "one_pct",    label: "1%",       group: "avg",     align: "right", defaultOn: false, type: "num", decimals: 1 },
-            { key: "mg",         label: "Metres",   group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 0 },
-            { key: "si",         label: "ScInv",    group: "avg",     align: "right", defaultOn: false, type: "num", decimals: 1 },
-            { key: "pa",         label: "Press",    group: "avg",     align: "right", defaultOn: false, type: "num", decimals: 1 },
-            { key: "de",         label: "DE%",      group: "avg",     align: "right", defaultOn: false, type: "num", decimals: 1 },
-            { key: "af",         label: "Fantasy",  group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 1 },
-            { key: "rat",        label: "Rating",   group: "avg",     align: "right", defaultOn: true,  type: "num", decimals: 1 },
-        ];
-
+        let columns = [];
         let meta = null;
         let players = [];
         const seasonCache = new Map();
         let selectedTeams = new Set();
-        let visibleCols = new Set(COLUMNS.filter(c => c.defaultOn).map(c => c.key));
+        let visibleCols = new Set();
         let sortCol = "disp";
         let sortDir = "desc";
         let lastRenderedRows = [];
+        let aggregatedPlayers = [];
 
         const els = {
             fromDate: document.getElementById("fromDate"),
@@ -380,9 +408,11 @@
             teamCheckboxes: document.getElementById("teamCheckboxes"),
             teamCountLabel: document.getElementById("teamCountLabel"),
             columnCheckboxes: document.getElementById("columnCheckboxes"),
+            colCountLabel: document.getElementById("colCountLabel"),
             statusText: document.getElementById("statusText"),
             tableHead: document.getElementById("tableHead"),
             tableBody: document.getElementById("tableBody"),
+            tooltip: document.getElementById("statTooltip"),
         };
 
         function escapeHtml(str) {
@@ -417,8 +447,49 @@
                 : `${selectedTeams.size} / ${total}`;
         }
 
+        function updateColCountLabel() {
+            els.colCountLabel.textContent = visibleCols.size === columns.length
+                ? `All ${columns.length}`
+                : `${visibleCols.size} / ${columns.length}`;
+        }
+
+        function showTooltip(colDef, evt) {
+            if (!colDef) return;
+            let dirHtml = '<div class="tt-dir dir-neutral">Context / Role Dependent</div>';
+            if (colDef.better === "higher") {
+                dirHtml = '<div class="tt-dir dir-higher">&#9650; Higher is better</div>';
+            } else if (colDef.better === "lower") {
+                dirHtml = '<div class="tt-dir dir-lower">&#9660; Lower is better</div>';
+            }
+            els.tooltip.innerHTML = `
+                <div class="tt-title">${escapeHtml(colDef.label)} (${escapeHtml(colDef.category)})</div>
+                ${dirHtml}
+                <div>${escapeHtml(colDef.tooltip)}</div>
+            `;
+            els.tooltip.style.display = "block";
+            moveTooltip(evt);
+        }
+
+        function moveTooltip(evt) {
+            const pad = 14;
+            let left = evt.clientX + pad;
+            let top = evt.clientY + pad;
+            const rect = els.tooltip.getBoundingClientRect();
+            if (left + rect.width > window.innerWidth - 10) {
+                left = Math.max(10, evt.clientX - rect.width - pad);
+            }
+            if (top + rect.height > window.innerHeight - 10) {
+                top = Math.max(10, evt.clientY - rect.height - pad);
+            }
+            els.tooltip.style.left = `${left}px`;
+            els.tooltip.style.top = `${top}px`;
+        }
+
+        function hideTooltip() {
+            els.tooltip.style.display = "none";
+        }
+
         function initControls() {
-            // Date defaults -> latest complete season (2026)
             const defYear = meta.default_season;
             els.fromDate.min = meta.min_date;
             els.fromDate.max = meta.max_date;
@@ -427,7 +498,6 @@
             els.fromDate.value = `${defYear}-01-01`;
             els.toDate.value = meta.max_date;
 
-            // Venues
             meta.venues.forEach((v, idx) => {
                 const opt = document.createElement("option");
                 opt.value = String(idx);
@@ -435,7 +505,6 @@
                 els.venueSelect.appendChild(opt);
             });
 
-            // Positions
             meta.positions.forEach(p => {
                 const opt = document.createElement("option");
                 opt.value = p;
@@ -443,7 +512,6 @@
                 els.posSelect.appendChild(opt);
             });
 
-            // Teams
             meta.teams.forEach((team, idx) => {
                 selectedTeams.add(idx);
                 const lbl = document.createElement("label");
@@ -463,25 +531,27 @@
             });
             updateTeamCountLabel();
 
-            // Column checkboxes
-            COLUMNS.forEach(col => {
+            // Show ALL columns by default
+            visibleCols = new Set(columns.map(c => c.key));
+            columns.forEach(col => {
                 const lbl = document.createElement("label");
                 const cb = document.createElement("input");
                 cb.type = "checkbox";
-                cb.checked = visibleCols.has(col.key);
+                cb.checked = true;
                 cb.disabled = Boolean(col.locked);
                 cb.dataset.colKey = col.key;
                 cb.addEventListener("change", () => {
                     if (cb.checked) visibleCols.add(col.key);
                     else visibleCols.delete(col.key);
+                    updateColCountLabel();
                     renderTable();
                 });
                 lbl.appendChild(cb);
                 lbl.appendChild(document.createTextNode(col.label));
                 els.columnCheckboxes.appendChild(lbl);
             });
+            updateColCountLabel();
 
-            // Presets
             document.querySelectorAll(".preset-btn").forEach(btn => {
                 btn.addEventListener("click", () => {
                     document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
@@ -504,12 +574,11 @@
                 });
             });
 
-            // Filter listeners
             [els.fromDate, els.toDate, els.splitSelect, els.venueSelect, els.stageSelect,
              els.posSelect, els.minGames, els.excludeZeroTog].forEach(el => {
                 el.addEventListener("change", refreshTable);
             });
-            els.playerSearch.addEventListener("input", renderTable);
+            els.playerSearch.addEventListener("input", () => renderTable());
 
             document.getElementById("teamsAllBtn").addEventListener("click", () => {
                 els.teamCheckboxes.querySelectorAll("input").forEach(cb => {
@@ -526,16 +595,18 @@
                 refreshTable();
             });
 
-            document.getElementById("colsDefaultBtn").addEventListener("click", () => {
-                visibleCols = new Set(COLUMNS.filter(c => c.defaultOn).map(c => c.key));
+            document.getElementById("colsAllBtn").addEventListener("click", () => {
+                visibleCols = new Set(columns.map(c => c.key));
+                els.columnCheckboxes.querySelectorAll("input").forEach(cb => { cb.checked = true; });
+                updateColCountLabel();
+                renderTable();
+            });
+            document.getElementById("colsNoneBtn").addEventListener("click", () => {
+                visibleCols = new Set(columns.filter(c => c.locked).map(c => c.key));
                 els.columnCheckboxes.querySelectorAll("input").forEach(cb => {
                     cb.checked = visibleCols.has(cb.dataset.colKey);
                 });
-                renderTable();
-            });
-            document.getElementById("colsAllBtn").addEventListener("click", () => {
-                visibleCols = new Set(COLUMNS.map(c => c.key));
-                els.columnCheckboxes.querySelectorAll("input").forEach(cb => { cb.checked = true; });
+                updateColCountLabel();
                 renderTable();
             });
 
@@ -562,8 +633,6 @@
 
             document.getElementById("exportCsvBtn").addEventListener("click", exportCsv);
         }
-
-        let aggregatedPlayers = [];
 
         async function refreshTable() {
             const fromDate = els.fromDate.value || meta.min_date;
@@ -635,18 +704,21 @@
 
             aggregatedPlayers = [];
             for (const entry of aggMap.values()) {
-                // players[pIdx] = [id, name, pos, jumper, dob, height, draft_yr, draft_pick, debut_yr]
+                // players[pIdx] = [id, name, pos, jumper, captain, dob, height, draft_yr, draft_type, draft_pick, debut_yr, recruited]
                 const p = players[entry.pIdx];
                 const rowObj = {
                     name: p[1],
                     team: meta.teams[entry.lastTeamIdx] || "",
                     pos: p[2] || "",
                     jumper: p[3],
-                    age: calcAge(p[4], toDate),
-                    height: p[5],
-                    draft_yr: p[6],
-                    draft_pick: p[7],
-                    debut_yr: p[8],
+                    captain: p[4] || "",
+                    age: calcAge(p[5], toDate),
+                    height: p[6],
+                    draft_yr: p[7],
+                    draft_type: p[8] || "",
+                    draft_pick: p[9],
+                    debut_yr: p[10],
+                    recruited: p[11] || "",
                     gp: entry.gp,
                 };
                 for (let s = 0; s < statKeys.length; s++) {
@@ -663,11 +735,10 @@
             const posFilter = els.posSelect.value;
             const minGp = Math.max(1, Number(els.minGames.value) || 1);
 
-            const activeCols = COLUMNS.filter(c => visibleCols.has(c.key));
+            const activeCols = columns.filter(c => visibleCols.has(c.key));
             const detailCount = activeCols.filter(c => c.group === "details").length;
             const avgCount = activeCols.filter(c => c.group === "avg").length;
 
-            // Header
             let headHtml = '<tr class="group-row">';
             if (detailCount > 0) headHtml += `<th colspan="${detailCount}">Player Details</th>`;
             if (avgCount > 0) headHtml += `<th colspan="${avgCount}" class="section-divider">Per-Game Averages</th>`;
@@ -677,30 +748,36 @@
                 const isFirstAvg = col.group === "avg" && (idx === 0 || activeCols[idx - 1].group !== "avg");
                 const classes = [
                     col.align === "left" ? "left" : "",
+                    col.key === "name" ? "sticky-col" : "",
                     col.key === sortCol ? "sorted" : "",
                     isFirstAvg ? "section-divider" : "",
                 ].filter(Boolean).join(" ");
                 const arrow = col.key === sortCol ? (sortDir === "desc" ? " &#9660;" : " &#9650;") : "";
-                headHtml += `<th class="${classes}" data-key="${col.key}">${col.label}${arrow}</th>`;
+                headHtml += `<th class="${classes}" data-key="${col.key}">${escapeHtml(col.label)}${arrow}</th>`;
             });
             headHtml += "</tr>";
             els.tableHead.innerHTML = headHtml;
 
+            const colByKey = new Map(columns.map(c => [c.key, c]));
             els.tableHead.querySelectorAll("th[data-key]").forEach(th => {
+                const key = th.dataset.key;
+                const colDef = colByKey.get(key);
+
+                th.addEventListener("mouseenter", e => showTooltip(colDef, e));
+                th.addEventListener("mousemove", moveTooltip);
+                th.addEventListener("mouseleave", hideTooltip);
+
                 th.addEventListener("click", () => {
-                    const key = th.dataset.key;
                     if (sortCol === key) {
                         sortDir = sortDir === "desc" ? "asc" : "desc";
                     } else {
                         sortCol = key;
-                        const colDef = COLUMNS.find(c => c.key === key);
                         sortDir = colDef && colDef.type === "str" ? "asc" : "desc";
                     }
                     renderTable();
                 });
             });
 
-            // Filter & sort rows
             const filtered = aggregatedPlayers.filter(r => {
                 if (r.gp < minGp) return false;
                 if (posFilter !== "ALL" && r.pos !== posFilter) return false;
@@ -708,12 +785,12 @@
                 return true;
             });
 
-            const sortDef = COLUMNS.find(c => c.key === sortCol);
+            const sortDef = colByKey.get(sortCol);
             filtered.sort((a, b) => {
                 const va = a[sortCol];
                 const vb = b[sortCol];
-                if (va === null || va === undefined) return 1;
-                if (vb === null || vb === undefined) return -1;
+                if (va === null || va === undefined || va === "") return 1;
+                if (vb === null || vb === undefined || vb === "") return -1;
                 let cmp = 0;
                 if (sortDef && sortDef.type === "str") {
                     cmp = String(va).localeCompare(String(vb));
@@ -725,14 +802,13 @@
 
             lastRenderedRows = filtered;
 
-            // Body
             const rowsHtml = filtered.map(r => {
                 let cells = "";
                 activeCols.forEach((col, idx) => {
                     const isFirstAvg = col.group === "avg" && (idx === 0 || activeCols[idx - 1].group !== "avg");
                     const cls = [
                         col.align === "left" ? "left" : "",
-                        col.key === "name" ? "player-cell" : "",
+                        col.key === "name" ? "player-cell sticky-col" : "",
                         isFirstAvg ? "section-divider" : "",
                     ].filter(Boolean).join(" ");
                     let val = r[col.key];
@@ -754,12 +830,12 @@
         }
 
         function exportCsv() {
-            const activeCols = COLUMNS.filter(c => visibleCols.has(c.key));
+            const activeCols = columns.filter(c => visibleCols.has(c.key));
             const lines = [activeCols.map(c => `"${c.label}"`).join(",")];
             for (const r of lastRenderedRows) {
                 const row = activeCols.map(c => {
                     let v = r[c.key];
-                    if (v === null || v === undefined) return "";
+                    if (v === null || v === undefined || v === "") return "";
                     if (c.type === "num") return Number(v).toFixed(c.decimals);
                     return `"${String(v).replace(/"/g, '""')}"`;
                 });
@@ -776,10 +852,12 @@
 
         async function boot() {
             try {
-                const [metaRes, playersRes] = await Promise.all([
+                const [statDetailsRes, metaRes, playersRes] = await Promise.all([
+                    fetch(`${DATA_BASE}/StatDetails.json`),
                     fetch(`${DATA_BASE}/meta.json`),
                     fetch(`${DATA_BASE}/players.json`),
                 ]);
+                columns = await statDetailsRes.json();
                 meta = await metaRes.json();
                 players = await playersRes.json();
                 initControls();

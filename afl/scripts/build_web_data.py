@@ -10,25 +10,64 @@ WEB_DIR = AFL_DIR / "data" / "web"
 
 STAT_COLUMNS = [
     ("tog", "timeOnGroundPercentage", 0),
+    ("disp", "disposals", 0),
     ("k", "kicks", 0),
     ("hb", "handballs", 0),
-    ("disp", "disposals", 0),
-    ("mk", "marks", 0),
-    ("g", "goals", 0),
-    ("b", "behinds", 0),
-    ("tk", "tackles", 0),
-    ("ho", "hitouts", 0),
-    ("cl", "clearances.totalClearances", 0),
+    ("tp", "totalPossessions", 0),
     ("cp", "contestedPossessions", 0),
     ("up", "uncontestedPossessions", 0),
+    ("cpr", "extendedStats.contestedPossessionRate", 1),
+    ("ed", "extendedStats.effectiveDisposals", 0),
+    ("ek", "extendedStats.effectiveKicks", 0),
+    ("de", "disposalEfficiency", 1),
+    ("ke", "extendedStats.kickEfficiency", 1),
+    ("khr", "extendedStats.kickToHandballRatio", 2),
+    ("mk", "marks", 0),
+    ("cm", "contestedMarks", 0),
+    ("mi50", "marksInside50", 0),
+    ("mol", "extendedStats.marksOnLead", 0),
+    ("im", "extendedStats.interceptMarks", 0),
+    ("g", "goals", 0),
+    ("b", "behinds", 0),
+    ("sag", "shotsAtGoal", 0),
+    ("ga_pct", "goalAccuracy", 1),
+    ("ga", "goalAssists", 0),
+    ("si", "scoreInvolvements", 0),
+    ("sl", "extendedStats.scoreLaunches", 0),
     ("i50", "inside50s", 0),
     ("r50", "rebound50s", 0),
+    ("mg", "metresGained", 0),
+    ("bn", "bounces", 0),
+    ("cc", "clearances.centreClearances", 0),
+    ("sc", "clearances.stoppageClearances", 0),
+    ("cl", "clearances.totalClearances", 0),
+    ("cba", "extendedStats.centreBounceAttendances", 0),
+    ("ho", "hitouts", 0),
+    ("rc", "extendedStats.ruckContests", 0),
+    ("hta", "extendedStats.hitoutsToAdvantage", 0),
+    ("hwp", "extendedStats.hitoutWinPercentage", 1),
+    ("htar", "extendedStats.hitoutToAdvantageRate", 1),
+    ("tk", "tackles", 0),
+    ("ti50", "tacklesInside50", 0),
+    ("pa", "extendedStats.pressureActs", 0),
+    ("dhpa", "extendedStats.defHalfPressureActs", 0),
     ("int", "intercepts", 0),
     ("one_pct", "onePercenters", 0),
-    ("mg", "metresGained", 0),
-    ("si", "scoreInvolvements", 0),
-    ("pa", "extendedStats.pressureActs", 0),
-    ("de", "disposalEfficiency", 1),
+    ("sp", "extendedStats.spoils", 0),
+    ("d1o1", "extendedStats.contestDefOneOnOnes", 0),
+    ("d1o1_l", "extendedStats.contestDefLosses", 0),
+    ("d1o1_lp", "extendedStats.contestDefLossPercentage", 1),
+    ("o1o1", "extendedStats.contestOffOneOnOnes", 0),
+    ("o1o1_w", "extendedStats.contestOffWins", 0),
+    ("o1o1_wp", "extendedStats.contestOffWinsPercentage", 1),
+    ("gbg", "extendedStats.groundBallGets", 0),
+    ("f50gbg", "extendedStats.f50GroundBallGets", 0),
+    ("ki", "extendedStats.kickins", 0),
+    ("kipo", "extendedStats.kickinsPlayon", 0),
+    ("ff", "freesFor", 0),
+    ("fa", "freesAgainst", 0),
+    ("clg", "clangers", 0),
+    ("to", "turnovers", 0),
     ("af", "dreamTeamPoints", 0),
     ("rat", "ratingPoints", 1),
 ]
@@ -57,13 +96,11 @@ def main() -> None:
     stats_df = pd.read_parquet(RAW_DIR / "player_stats_all.parquet")
     details_df = pd.read_parquet(RAW_DIR / "player_details.parquet")
 
-    # Convert UTC kickoff to Melbourne local match date (YYYY-MM-DD)
     match_dt = pd.to_datetime(stats_df["utcStartTime"], utc=True, errors="coerce")
     stats_df["match_date"] = (
         match_dt.dt.tz_convert("Australia/Melbourne").dt.strftime("%Y-%m-%d")
     )
 
-    # Drop any rows missing a valid playerId or match_date
     stats_df = stats_df[
         stats_df["player.playerId"].notna() & stats_df["match_date"].notna()
     ].copy()
@@ -116,6 +153,9 @@ def main() -> None:
         if jumper is None:
             jumper = clean_num(lat.get("player.playerJumperNumber"), 0)
 
+        cap_val = lat.get("player.captain")
+        captain = "Yes" if (pd.notna(cap_val) and bool(cap_val)) else "No"
+
         dob = first_valid(det.get("dateOfBirth"))
         height = clean_num(det.get("heightInCm"), 0)
         if height is not None and height <= 0:
@@ -125,6 +165,8 @@ def main() -> None:
         if draft_yr is not None and draft_yr <= 0:
             draft_yr = None
 
+        draft_type = first_valid(det.get("draftType"))
+
         draft_pick = clean_num(det.get("draftPosition"), 0)
         if draft_pick is not None and draft_pick <= 0:
             draft_pick = None
@@ -133,9 +175,24 @@ def main() -> None:
         if debut_yr is not None and debut_yr <= 0:
             debut_yr = None
 
-        # [id, name, pos, jumper, dob, height, draft_yr, draft_pick, debut_yr]
+        recruited = first_valid(det.get("recruitedFrom"))
+
+        # [id, name, pos, jumper, captain, dob, height, draft_yr, draft_type, draft_pick, debut_yr, recruited]
         players_payload.append(
-            [pid, full_name, pos, jumper, dob, height, draft_yr, draft_pick, debut_yr]
+            [
+                pid,
+                full_name,
+                pos,
+                jumper,
+                captain,
+                dob,
+                height,
+                draft_yr,
+                draft_type,
+                draft_pick,
+                debut_yr,
+                recruited,
+            ]
         )
 
     seasons = sorted(stats_df["season"].dropna().astype(int).unique().tolist())
