@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AFL Schedule & Box Scores | Sports Reference Hub</title>
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+    <div id="aflHeader"></div>
+    <h1>AFL Match Schedule &amp; Box Scores</h1>
+    <p class="subtitle">Browse match results by season, round, or club. Click "Box Score" on any match to inspect player stats.</p>
+
+    <div class="filter-panel">
+        <div class="filter-row">
+            <div class="filter-group"><label for="seasonSel">Season:</label><select id="seasonSel"></select></div>
+            <div class="filter-group"><label for="roundSel">Round:</label><select id="roundSel"><option value="ALL">All Rounds</option></select></div>
+            <div class="filter-group"><label for="teamSel">Team:</label><select id="teamSel"><option value="ALL">All Teams</option></select></div>
+        </div>
+    </div>
+
+    <div class="table-wrap" style="max-height: 45vh; margin-bottom: 18px;">
+        <table>
+            <thead>
+                <tr class="col-row single-head">
+                    <th class="left sticky-col">Date</th>
+                    <th class="left">Round</th>
+                    <th class="left">Home Team</th>
+                    <th>Home</th>
+                    <th class="left">Away Team</th>
+                    <th>Away</th>
+                    <th class="left">Venue</th>
+                    <th>Box Score</th>
+                </tr>
+            </thead>
+            <tbody id="schedBody"></tbody>
+        </table>
+    </div>
+
+    <div id="boxWrap" style="display:none;">
+        <h2 id="boxTitle">Match Box Score</h2>
+        <div class="table-wrap" style="max-height: 55vh;">
+            <table>
+                <thead id="boxHead"></thead>
+                <tbody id="boxBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script src="./shared.js"></script>
+    <script>
+    (function () {
+        AFL.renderNav("schedule");
+        let meta, columns, players, currentMatches = [], currentStats = [];
+        const BOX_KEYS = ["tog","disp","k","hb","mk","cm","g","b","tk","cl","cp","up","i50","r50","int","mg","pa","ho","af","rat"];
+
+        async function loadSeasonData() {
+            const yr = Number(document.getElementById("seasonSel").value);
+            [currentMatches, currentStats] = await Promise.all([AFL.loadSeasonMatches(yr), AFL.loadSeasonStats(yr)]);
+
+            const roundSel = document.getElementById("roundSel");
+            roundSel.innerHTML = '<option value="ALL">All Rounds</option>';
+            const seenRounds = [];
+            for (const m of currentMatches) {
+                if (m[3] && !seenRounds.includes(m[3])) seenRounds.push(m[3]);
+            }
+            seenRounds.forEach(r => roundSel.add(new Option(r, r)));
+            renderMatches();
+        }
+
+        function renderMatches() {
+            const rFilter = document.getElementById("roundSel").value;
+            const tFilter = document.getElementById("teamSel").value;
+
+            const rows = currentMatches.map((m, idx) => ({ m, idx })).filter(({ m }) => {
+                if (rFilter !== "ALL" && m[3] !== rFilter) return false;
+                if (tFilter !== "ALL" && m[5] !== Number(tFilter) && m[6] !== Number(tFilter)) return false;
+                return true;
+            });
+
+            document.getElementById("schedBody").innerHTML = rows.map(({ m, idx }) => {
+                const ht = meta.teams[m[5]] || "", at = meta.teams[m[6]] || "";
+                const hs = m[9] !== null ? `${m[7]}.${m[8]} (${m[9]})` : "—";
+                const as = m[12] !== null ? `${m[10]}.${m[11]} (${m[12]})` : "—";
+                const hWin = m[9] !== null && m[12] !== null && m[9] > m[12];
+                const aWin = m[9] !== null && m[12] !== null && m[12] > m[9];
+                return `<tr>
+                    <td class="left sticky-col">${m[1]}</td>
+                    <td class="left">${AFL.escapeHtml(m[3])}</td>
+                    <td class="left">${hWin ? `<b>${AFL.escapeHtml(ht)}</b>` : AFL.escapeHtml(ht)}</td>
+                    <td>${hWin ? `<b>${hs}</b>` : hs}</td>
+                    <td class="left">${aWin ? `<b>${AFL.escapeHtml(at)}</b>` : AFL.escapeHtml(at)}</td>
+                    <td>${aWin ? `<b>${as}</b>` : as}</td>
+                    <td class="left">${AFL.escapeHtml(meta.venues[m[4]] || "")}</td>
+                    <td><button type="button" class="box-btn" data-midx="${idx}">View</button></td>
+                </tr>`;
+            }).join("");
+
+            document.querySelectorAll(".box-btn").forEach(btn => {
+                btn.addEventListener("click", () => showBoxScore(Number(btn.dataset.midx)));
+            });
+        }
+
+        function showBoxScore(mIdx) {
+            const m = currentMatches[mIdx];
+            const ht = meta.teams[m[5]] || "", at = meta.teams[m[6]] || "";
+            document.getElementById("boxTitle").textContent = `${m[3]} (${m[1]}): ${ht} ${m[9] ?? ""} vs ${at} ${m[12] ?? ""} — ${meta.venues[m[4]] || ""}`;
+            document.getElementById("boxWrap").style.display = "block";
+
+            const statKeys = meta.row_fields.slice(10);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const boxCols = BOX_KEYS.map(k => columns.find(c => c.key === k)).filter(Boolean);
+
+            document.getElementById("boxHead").innerHTML = `<tr class="col-row single-head">
+                <th class="left sticky-col">Player</th><th class="left">Team</th>
+                ${boxCols.map(c => `<th data-key="${c.key}">${AFL.escapeHtml(c.label)}</th>`).join("")}
+            </tr>`;
+            AFL.bindTooltipEvents(document.getElementById("boxHead"), new Map(columns.map(c => [c.key, c])));
+
+            const mRows = currentStats.filter(r => r[1] === mIdx).sort((a, b) => {
+                if (a[6] !== b[6]) return b[6] - a[6]; // Home team first
+                return (b[10 + idxMap["disp"]] ?? 0) - (a[10 + idxMap["disp"]] ?? 0);
+            });
+
+            const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
+            document.getElementById("boxBody").innerHTML = mRows.map(r => {
+                const p = players[r[0]];
+                return `<tr>
+                    <td class="left player-cell sticky-col"><a href="./player.html?id=${encodeURIComponent(p[0])}${compQ}">${AFL.escapeHtml(p[1])}</a></td>
+                    <td class="left">${AFL.escapeHtml(meta.teams[r[3]] || "")}</td>
+                    ${boxCols.map(c => {
+                        const v = r[10 + idxMap[c.key]];
+                        return `<td>${v === null || v === undefined ? "&mdash;" : Number(v).toFixed(c.isRate ? c.decimals : 0)}</td>`;
+                    }).join("")}
+                </tr>`;
+            }).join("");
+            document.getElementById("boxWrap").scrollIntoView({ behavior: "smooth" });
+        }
+
+        async function boot() {
+            const core = await AFL.loadCore();
+            meta = core.meta; columns = core.columns; players = core.players;
+            const sEl = document.getElementById("seasonSel");
+            [...meta.seasons].reverse().forEach(y => sEl.add(new Option(y, y, y === meta.default_season, y === meta.default_season)));
+            meta.teams.forEach((t, i) => document.getElementById("teamSel").add(new Option(t, i)));
+
+            sEl.addEventListener("change", loadSeasonData);
+            document.getElementById("roundSel").addEventListener("change", renderMatches);
+            document.getElementById("teamSel").addEventListener("change", renderMatches);
+            loadSeasonData();
+        }
+        boot();
+    })();
+    </script>
+</body>
+</html>

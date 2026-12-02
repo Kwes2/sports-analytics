@@ -10,15 +10,16 @@ from pathlib import Path
 
 import pandas as pd
 
-# AFL official API (fitzRoy source="AFL") provides match player stats from 2012 onward.
-FIRST_LIVE_AFL_SEASON = 2012
+COMP_CONFIG = {
+    "AFLM": {"first_season": 2012, "complete_month": 10, "complete_day": 15, "subdir": ""},
+    "AFLW": {"first_season": 2017, "complete_month": 12, "complete_day": 1, "subdir": "aflw"},
+}
 MAX_RETRIES_PER_SEASON = 4
 RETRY_DELAYS_SECONDS = (5, 15, 30)
-POLITE_PAUSE_BETWEEN_SEASONS_SECONDS = 2
+POLITE_PAUSE_SECONDS = 2
 
 
 def get_project_root() -> Path:
-    """Resolve StatsWebsite project root whether run from root or afl/scripts/."""
     script_path = Path(__file__).resolve()
     if script_path.parent.name == "scripts" and script_path.parent.parent.name == "afl":
         return script_path.parent.parent.parent
@@ -26,42 +27,42 @@ def get_project_root() -> Path:
 
 
 def find_rscript_exe() -> str:
-    """Locate Rscript.exe on Windows or PATH."""
     preferred = Path(r"C:\Program Files\R\R-4.5.3\bin\x64\Rscript.exe")
     if preferred.exists():
         return str(preferred)
-
     r_base = Path(r"C:\Program Files\R")
     if r_base.exists():
         candidates = sorted(r_base.glob("R-*/bin/x64/Rscript.exe"), reverse=True)
         if candidates:
             return str(candidates[0])
-
     which_r = shutil.which("Rscript")
     if which_r:
         return which_r
+    raise FileNotFoundError("Could not find Rscript.exe.")
 
-    raise FileNotFoundError("Could not find Rscript.exe. Please verify R is installed.")
 
-
-def check_date_and_season_status() -> tuple[date, int, bool]:
-    """
-    Confirm the current system date and determine the latest AFL season status.
-    AFL Grand Final finishes in late September, so by Oct 15 a season is complete.
-    """
+def check_date_and_season_status(comp: str) -> tuple[date, int, bool]:
     today = date.today()
-    print(f"[Date Check] Current system date: {today.isoformat()} ({today.strftime('%B %d, %Y')})")
-
-    if today.month < 3:
-        latest_season = today.year - 1
-        current_season_complete = True
+    cfg = COMP_CONFIG[comp]
+    if comp == "AFLM":
+        if today.month < 3:
+            latest = today.year - 1
+            complete = True
+        else:
+            latest = today.year
+            complete = today >= date(today.year, cfg["complete_month"], cfg["complete_day"])
     else:
-        latest_season = today.year
-        current_season_complete = today >= date(today.year, 10, 15)
+        if today.month < 8:
+            latest = today.year - 1
+            complete = True
+        else:
+            latest = today.year
+            complete = today >= date(today.year, cfg["complete_month"], cfg["complete_day"])
 
-    status_label = "COMPLETE" if current_season_complete else "IN PROGRESS"
-    print(f"[Season Check] Latest AFL season ({latest_season}) status: {status_label}")
-    return today, latest_season, current_season_complete
+    if comp == "AFLM":
+        print(f"[Date Check] Current system date: {today.isoformat()} ({today.strftime('%B %d, %Y')})")
+    print(f"[Season Check] {comp} latest season ({latest}) status: {'COMPLETE' if complete else 'IN PROGRESS'}")
+    return today, latest, complete
 
 
 def load_manifest(manifest_path: Path) -> dict:
@@ -71,6 +72,7 @@ def load_manifest(manifest_path: Path) -> dict:
         "source": "live_afl_api_via_fitzRoy (no GitHub)",
         "last_run_date": None,
         "completed_seasons": [],
+        "completed_results_seasons": [],
         "in_progress_seasons": {},
         "player_details_last_season": None,
         "player_details_last_fetched": None,
@@ -81,54 +83,26 @@ def save_manifest(manifest_path: Path, manifest: dict) -> None:
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
 
-def inspect_existing_dataset(
-    stats_dir: Path, manifest: dict
-) -> tuple[set[int], dict[int, Path]]:
-    """Inspect existing local dataset in afl/data/raw/."""
-    existing_files: dict[int, Path] = {}
-    for p in sorted(stats_dir.glob("season_*.parquet")):
-        try:
-            yr = int(p.stem.replace("season_", ""))
-            existing_files[yr] = p
-        except ValueError:
-            continue
-
-    completed_in_manifest = set(manifest.get("completed_seasons", []))
-    verified_completed = {yr for yr in completed_in_manifest if yr in existing_files}
-
-    print(
-        f"[Existing Data] Found {len(existing_files)} season file(s) in {stats_dir} "
-        f"({len(verified_completed)} marked complete)."
-    )
-    return verified_completed, existing_files
-
-
 def run_r_live_fetch(rscript_exe: str, r_script_body: str) -> None:
-    """Execute a temporary R script via Rscript.exe."""
     with tempfile.NamedTemporaryFile("w", suffix=".R", delete=False, encoding="utf-8") as tmp:
         tmp.write(r_script_body)
         tmp_path = Path(tmp.name)
-
     try:
         subprocess.run([rscript_exe, str(tmp_path)], check=True)
     finally:
         tmp_path.unlink(missing_ok=True)
 
 
-def fetch_season_stats_live(rscript_exe: str, season: int, out_csv: Path) -> pd.DataFrame:
-    """Fetch a single season's player stats live from AFL.com.au via fitzRoy with retries."""
+def run_r_csv_with_retries(rscript_exe: str, r_expr: str, out_csv: Path, label: str) -> pd.DataFrame:
     r_code = f"""
 if (!requireNamespace("fitzRoy", quietly = TRUE)) {{
   install.packages("fitzRoy", repos = "https://cloud.r-project.org")
 }}
 suppressPackageStartupMessages(library(fitzRoy))
-
-# Increase curl/httr timeout for busy endpoints
 options(timeout = 60)
 
-df <- fetch_player_stats_afl(season = {season}, comp = "AFLM")
+df <- {r_expr}
 df <- as.data.frame(df)
-
 if (nrow(df) > 0) {{
   list_cols <- vapply(df, is.list, logical(1))
   if (any(list_cols)) {{
@@ -137,7 +111,6 @@ if (nrow(df) > 0) {{
     }})
   }}
 }}
-
 write.csv(df, "{out_csv.as_posix()}", row.names = FALSE, fileEncoding = "UTF-8")
 """
     last_exc: Exception | None = None
@@ -148,178 +121,175 @@ write.csv(df, "{out_csv.as_posix()}", row.names = FALSE, fileEncoding = "UTF-8")
             run_r_live_fetch(rscript_exe, r_code)
             if not out_csv.exists() or out_csv.stat().st_size == 0:
                 return pd.DataFrame()
-
-            df = pd.read_csv(out_csv, encoding="utf-8", low_memory=False)
-            if not df.empty and "season" not in df.columns:
-                df["season"] = season
-            return df
+            return pd.read_csv(out_csv, encoding="utf-8", low_memory=False)
         except Exception as exc:
             last_exc = exc
             if attempt < MAX_RETRIES_PER_SEASON:
                 wait_s = RETRY_DELAYS_SECONDS[min(attempt - 1, len(RETRY_DELAYS_SECONDS) - 1)]
-                print(f"     Attempt {attempt}/{MAX_RETRIES_PER_SEASON} failed for {season}. Retrying in {wait_s}s...")
+                print(f"     Attempt {attempt}/{MAX_RETRIES_PER_SEASON} failed for {label}. Retrying in {wait_s}s...")
                 time.sleep(wait_s)
-
-    raise RuntimeError(f"Failed after {MAX_RETRIES_PER_SEASON} attempts: {last_exc}")
-
-
-def fetch_player_details_live(rscript_exe: str, out_csv: Path) -> pd.DataFrame:
-    """Fetch current AFL player biographical/roster details live from AFL.com.au."""
-    r_code = f"""
-if (!requireNamespace("fitzRoy", quietly = TRUE)) {{
-  install.packages("fitzRoy", repos = "https://cloud.r-project.org")
-}}
-suppressPackageStartupMessages(library(fitzRoy))
-
-options(timeout = 60)
-df <- fetch_player_details_afl(comp = "AFLM")
-df <- as.data.frame(df)
-
-if (nrow(df) > 0) {{
-  list_cols <- vapply(df, is.list, logical(1))
-  if (any(list_cols)) {{
-    df[list_cols] <- lapply(df[list_cols], function(col) {{
-      vapply(col, function(x) paste(unlist(x), collapse = "; "), character(1))
-    }})
-  }}
-}}
-
-write.csv(df, "{out_csv.as_posix()}", row.names = FALSE, fileEncoding = "UTF-8")
-"""
-    for attempt in range(1, MAX_RETRIES_PER_SEASON + 1):
-        try:
-            run_r_live_fetch(rscript_exe, r_code)
-            if not out_csv.exists() or out_csv.stat().st_size == 0:
-                return pd.DataFrame()
-            return pd.read_csv(out_csv, encoding="utf-8", low_memory=False)
-        except Exception as exc:
-            if attempt < MAX_RETRIES_PER_SEASON:
-                wait_s = RETRY_DELAYS_SECONDS[min(attempt - 1, len(RETRY_DELAYS_SECONDS) - 1)]
-                print(f"     Player details attempt {attempt} failed ({exc}). Retrying in {wait_s}s...")
-                time.sleep(wait_s)
-            else:
-                raise
-    return pd.DataFrame()
+    raise RuntimeError(f"Failed {label} after {MAX_RETRIES_PER_SEASON} attempts: {last_exc}")
 
 
-def rebuild_combined_stats(stats_dir: Path, raw_dir: Path) -> pd.DataFrame:
-    """Combine all per-season Parquet files into player_stats_all.parquet and .csv."""
-    season_files = sorted(stats_dir.glob("season_*.parquet"))
-    if not season_files:
+def rebuild_combined(folder: Path, out_base: Path) -> pd.DataFrame:
+    files = sorted(folder.glob("season_*.parquet"))
+    if not files:
         return pd.DataFrame()
-
-    frames = [pd.read_parquet(p) for p in season_files]
-    combined = pd.concat(frames, ignore_index=True)
-
-    # Normalize object columns to nullable pandas string so mixed-type columns write cleanly to Parquet
+    combined = pd.concat([pd.read_parquet(p) for p in files], ignore_index=True)
     for col in combined.select_dtypes(include=["object"]).columns:
         combined[col] = combined[col].astype("string")
-
-    combined.to_parquet(raw_dir / "player_stats_all.parquet", index=False)
-    combined.to_csv(raw_dir / "player_stats_all.csv", index=False)
+    combined.to_parquet(out_base.with_suffix(".parquet"), index=False)
+    combined.to_csv(out_base.with_suffix(".csv"), index=False)
     return combined
 
 
-def main() -> None:
-    today, latest_season, current_season_complete = check_date_and_season_status()
+def sync_comp(rscript_exe: str, base_raw_dir: Path, comp: str) -> None:
+    cfg = COMP_CONFIG[comp]
+    today, latest_season, current_complete = check_date_and_season_status(comp)
 
-    project_root = get_project_root()
-    raw_dir = project_root / "afl" / "data" / "raw"
-    stats_dir = raw_dir / "player_stats"
-    raw_dir.mkdir(parents=True, exist_ok=True)
+    comp_dir = base_raw_dir / cfg["subdir"] if cfg["subdir"] else base_raw_dir
+    stats_dir = comp_dir / "player_stats"
+    results_dir = comp_dir / "results"
+    comp_dir.mkdir(parents=True, exist_ok=True)
     stats_dir.mkdir(parents=True, exist_ok=True)
+    results_dir.mkdir(parents=True, exist_ok=True)
 
-    manifest_path = raw_dir / "manifest.json"
+    manifest_path = comp_dir / "manifest.json"
     manifest = load_manifest(manifest_path)
 
-    verified_completed, _ = inspect_existing_dataset(stats_dir, manifest)
+    existing_stats = {
+        int(p.stem.replace("season_", ""))
+        for p in stats_dir.glob("season_*.parquet")
+        if p.stem.replace("season_", "").isdigit()
+    }
+    completed_stats = set(manifest.get("completed_seasons", [])) & existing_stats
 
-    target_seasons = list(range(FIRST_LIVE_AFL_SEASON, latest_season + 1))
-    seasons_to_download = [yr for yr in target_seasons if yr not in verified_completed]
+    existing_results = {
+        int(p.stem.replace("season_", ""))
+        for p in results_dir.glob("season_*.parquet")
+        if p.stem.replace("season_", "").isdigit()
+    }
+    completed_results = set(manifest.get("completed_results_seasons", [])) & existing_results
 
-    details_parquet = raw_dir / "player_details.parquet"
+    target_seasons = list(range(cfg["first_season"], latest_season + 1))
+    stats_needed = [y for y in target_seasons if y not in completed_stats]
+    results_needed = [y for y in target_seasons if y not in completed_results]
+
+    details_parquet = comp_dir / "player_details.parquet"
     need_details = (
         not details_parquet.exists()
         or manifest.get("player_details_last_season") != latest_season
-        or (not current_season_complete and manifest.get("player_details_last_fetched") != today.isoformat())
+        or (not current_complete and manifest.get("player_details_last_fetched") != today.isoformat())
     )
 
-    if not seasons_to_download and not need_details:
-        print(
-            f"[Up To Date] All live seasons ({FIRST_LIVE_AFL_SEASON}–{latest_season}) "
-            f"and player details are already saved in {raw_dir}. Nothing new to download."
-        )
+    print(
+        f"[{comp} Existing] Stats seasons complete: {len(completed_stats)}/{len(target_seasons)} | "
+        f"Results seasons complete: {len(completed_results)}/{len(target_seasons)}"
+    )
+
+    if not stats_needed and not results_needed and not need_details:
+        print(f"[{comp} Up To Date] Everything saved in {comp_dir}.")
         return
 
-    rscript_exe = find_rscript_exe()
-    print(f"[Runtime] Using Rscript: {rscript_exe}")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
 
-    if seasons_to_download:
-        print(f"[Download Plan] Live fetching missing/incomplete seasons: {seasons_to_download}")
-        any_downloaded = False
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmp_dir_path = Path(tmpdir)
-            for idx, yr in enumerate(seasons_to_download):
-                if idx > 0:
-                    time.sleep(POLITE_PAUSE_BETWEEN_SEASONS_SECONDS)
-
-                print(f"  -> Fetching {yr} player stats live from AFL.com.au...")
-                tmp_csv = tmp_dir_path / f"stats_{yr}.csv"
+        # 1. Player Stats
+        if stats_needed:
+            print(f"[{comp}] Fetching player stats for seasons: {stats_needed}")
+            any_new = False
+            for i, yr in enumerate(stats_needed):
+                if i > 0:
+                    time.sleep(POLITE_PAUSE_SECONDS)
+                print(f"  -> [{comp}] {yr} player stats...")
                 try:
-                    df_season = fetch_season_stats_live(rscript_exe, yr, tmp_csv)
-                    if df_season.empty:
-                        print(f"     No rows returned for {yr}.")
+                    df = run_r_csv_with_retries(
+                        rscript_exe,
+                        f'fetch_player_stats_afl(season = {yr}, comp = "{comp}")',
+                        tmp / f"{comp}_stats_{yr}.csv",
+                        f"{comp} stats {yr}",
+                    )
+                    if df.empty:
+                        print(f"     No rows for {yr}.")
                         continue
-
-                    season_parquet = stats_dir / f"season_{yr}.parquet"
-                    season_csv = stats_dir / f"season_{yr}.csv"
-                    df_season.to_parquet(season_parquet, index=False)
-                    df_season.to_csv(season_csv, index=False)
-                    any_downloaded = True
-
-                    is_yr_complete = (yr < latest_season) or current_season_complete
-                    if is_yr_complete:
-                        verified_completed.add(yr)
-                        manifest.get("in_progress_seasons", {}).pop(str(yr), None)
-                    else:
-                        manifest.setdefault("in_progress_seasons", {})[str(yr)] = {
-                            "rows": len(df_season),
-                            "updated_at": datetime.now().isoformat(),
-                        }
-
-                    # Checkpoint manifest after each completed season
-                    manifest["completed_seasons"] = sorted(verified_completed)
+                    if "season" not in df.columns:
+                        df["season"] = yr
+                    df.to_parquet(stats_dir / f"season_{yr}.parquet", index=False)
+                    df.to_csv(stats_dir / f"season_{yr}.csv", index=False)
+                    any_new = True
+                    if (yr < latest_season) or current_complete:
+                        completed_stats.add(yr)
+                    manifest["completed_seasons"] = sorted(completed_stats)
                     manifest["last_run_date"] = today.isoformat()
                     save_manifest(manifest_path, manifest)
-
-                    print(f"     Saved {len(df_season):,} rows -> {season_parquet}")
+                    print(f"     Saved {len(df):,} rows.")
                 except Exception as exc:
-                    print(f"     Failed to fetch {yr}: {exc}")
+                    print(f"     Skipped {yr}: {exc}")
+            if any_new:
+                combined = rebuild_combined(stats_dir, comp_dir / "player_stats_all")
+                print(f"[{comp}] Rebuilt player_stats_all: {len(combined):,} rows.")
 
-        if any_downloaded:
-            print("[Consolidating] Rebuilding player_stats_all.parquet / .csv...")
-            combined = rebuild_combined_stats(stats_dir, raw_dir)
-            print(f"[Consolidating] Total combined rows: {len(combined):,}")
-    else:
-        print("[Stats] All target seasons already downloaded.")
+        # 2. Match Results (Scores & Winners)
+        if results_needed:
+            print(f"[{comp}] Fetching match results for seasons: {results_needed}")
+            any_res = False
+            for i, yr in enumerate(results_needed):
+                if i > 0:
+                    time.sleep(1)
+                print(f"  -> [{comp}] {yr} match results...")
+                try:
+                    df_res = run_r_csv_with_retries(
+                        rscript_exe,
+                        f'fetch_results_afl(season = {yr}, comp = "{comp}")',
+                        tmp / f"{comp}_results_{yr}.csv",
+                        f"{comp} results {yr}",
+                    )
+                    if df_res.empty:
+                        print(f"     No result rows for {yr}.")
+                        continue
+                    if "season" not in df_res.columns:
+                        df_res["season"] = yr
+                    df_res.to_parquet(results_dir / f"season_{yr}.parquet", index=False)
+                    df_res.to_csv(results_dir / f"season_{yr}.csv", index=False)
+                    any_res = True
+                    if (yr < latest_season) or current_complete:
+                        completed_results.add(yr)
+                    manifest["completed_results_seasons"] = sorted(completed_results)
+                    manifest["last_run_date"] = today.isoformat()
+                    save_manifest(manifest_path, manifest)
+                    print(f"     Saved {len(df_res):,} matches.")
+                except Exception as exc:
+                    print(f"     Skipped results {yr}: {exc}")
+            if any_res:
+                combined_res = rebuild_combined(results_dir, comp_dir / "results_all")
+                print(f"[{comp}] Rebuilt results_all: {len(combined_res):,} matches.")
 
-    if need_details:
-        print("[Download] Fetching live player details from AFL.com.au...")
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmp_details_csv = Path(tmpdir) / "player_details.csv"
-            df_details = fetch_player_details_live(rscript_exe, tmp_details_csv)
-            if not df_details.empty:
-                df_details.to_parquet(details_parquet, index=False)
-                df_details.to_csv(raw_dir / "player_details.csv", index=False)
+        # 3. Player Bio / Squad Details
+        if need_details:
+            print(f"[{comp}] Fetching player details...")
+            df_det = run_r_csv_with_retries(
+                rscript_exe,
+                f'fetch_player_details_afl(comp = "{comp}")',
+                tmp / f"{comp}_details.csv",
+                f"{comp} player details",
+            )
+            if not df_det.empty:
+                df_det.to_parquet(details_parquet, index=False)
+                df_det.to_csv(comp_dir / "player_details.csv", index=False)
                 manifest["player_details_last_season"] = latest_season
                 manifest["player_details_last_fetched"] = today.isoformat()
                 save_manifest(manifest_path, manifest)
-                print(f"  Saved {len(df_details):,} player records -> {details_parquet}")
+                print(f"  Saved {len(df_det):,} {comp} player details.")
 
-    manifest["completed_seasons"] = sorted(verified_completed)
-    manifest["last_run_date"] = today.isoformat()
-    save_manifest(manifest_path, manifest)
-    print(f"[Done] Manifest updated -> {manifest_path}")
+
+def main() -> None:
+    project_root = get_project_root()
+    base_raw_dir = project_root / "afl" / "data" / "raw"
+    rscript_exe = find_rscript_exe()
+    print(f"[Runtime] Using Rscript: {rscript_exe}")
+
+    for comp in ("AFLM", "AFLW"):
+        sync_comp(rscript_exe, base_raw_dir, comp)
 
 
 if __name__ == "__main__":

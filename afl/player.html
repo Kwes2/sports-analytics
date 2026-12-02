@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AFL Player Career | Sports Reference Hub</title>
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+    <div id="aflHeader"></div>
+    <div id="bioCard" class="bio-card">Loading player profile...</div>
+
+    <div class="status-bar">
+        <h2>Career Season-by-Season Stats</h2>
+        <div class="filter-group">
+            <label for="careerMode">Mode:</label>
+            <select id="careerMode">
+                <option value="avg">Per-Game Averages</option>
+                <option value="total">Season Totals</option>
+                <option value="per100">Per 100% Time on Ground</option>
+            </select>
+        </div>
+    </div>
+    <div class="table-wrap" style="max-height: 48vh; margin-bottom: 18px;">
+        <table>
+            <thead id="careerHead"></thead>
+            <tbody id="careerBody"></tbody>
+        </table>
+    </div>
+
+    <div class="status-bar">
+        <h2>Game-by-Game Match Log</h2>
+        <div class="filter-group">
+            <label for="logSeasonSelect">Season:</label>
+            <select id="logSeasonSelect"></select>
+        </div>
+    </div>
+    <div class="table-wrap" style="max-height: 55vh;">
+        <table>
+            <thead id="logHead"></thead>
+            <tbody id="logBody"></tbody>
+        </table>
+    </div>
+
+    <script src="./shared.js"></script>
+    <script>
+    (function () {
+        AFL.renderNav("players");
+        const params = new URLSearchParams(window.location.search);
+        const targetId = params.get("id");
+
+        let meta, columns, players, playerIdx = -1;
+        let playerLogsBySeason = new Map();
+        let seasonMatchesMap = new Map();
+
+        const careerModeEl = document.getElementById("careerMode");
+        const logSeasonEl = document.getElementById("logSeasonSelect");
+
+        function renderBio() {
+            const p = players[playerIdx];
+            // [pid, full_name, pos, jumper, captain, dob, height, draft_yr, draft_type, draft_pick, debut_yr, recruited]
+            document.title = `${p[1]} | AFL Stats`;
+            const age = AFL.calcAge(p[5], meta.max_date);
+            document.getElementById("bioCard").innerHTML = `
+                <h1>${AFL.escapeHtml(p[1])}</h1>
+                <div class="bio-grid">
+                    <div><b>Position:</b> ${AFL.escapeHtml(p[2] || "—")}</div>
+                    <div><b>Jumper Number:</b> ${p[3] ?? "—"}</div>
+                    <div><b>Captain:</b> ${AFL.escapeHtml(p[4] || "No")}</div>
+                    <div><b>Date of Birth:</b> ${AFL.escapeHtml(p[5] || "—")} ${age ? `(${age.toFixed(1)} yrs)` : ""}</div>
+                    <div><b>Height:</b> ${p[6] ? `${p[6]} cm` : "—"}</div>
+                    <div><b>Draft:</b> ${p[7] || "—"} ${AFL.escapeHtml(p[8] || "")} ${p[9] ? `(#${p[9]})` : ""}</div>
+                    <div><b>Debut Year:</b> ${p[10] ?? "—"}</div>
+                    <div><b>Recruited From:</b> ${AFL.escapeHtml(p[11] || "—")}</div>
+                </div>
+            `;
+        }
+
+        function aggregateRows(rows, statKeys, idxMap, mode) {
+            const OFFSET = 10;
+            const sums = new Float64Array(statKeys.length);
+            const cnts = new Int32Array(statKeys.length);
+            const teamSet = new Set();
+
+            for (const r of rows) {
+                teamSet.add(meta.teams[r[3]] || "");
+                for (let s = 0; s < statKeys.length; s++) {
+                    const v = r[OFFSET + s];
+                    if (v !== null && v !== undefined) { sums[s] += v; cnts[s]++; }
+                }
+            }
+
+            const togSum = sums[idxMap["tog"]];
+            const statCols = columns.filter(c => c.group === "avg" && c.key !== "gp");
+            const out = { gp: rows.length, teams: [...teamSet].filter(Boolean).join(" / ") };
+
+            for (const col of statCols) {
+                if (col.derived) continue;
+                const sIdx = idxMap[col.key];
+                if (sIdx === undefined || cnts[sIdx] === 0) { out[col.key] = null; continue; }
+                const s = sums[sIdx], c = cnts[sIdx];
+                if (mode === "total") out[col.key] = col.isRate ? (s / c) : s;
+                else if (mode === "per100") out[col.key] = col.isRate ? (s / c) : (togSum > 0 ? (s / togSum) * 100 : null);
+                else out[col.key] = s / c;
+            }
+
+            const getS = k => (idxMap[k] !== undefined && cnts[idxMap[k]] > 0) ? sums[idxMap[k]] : null;
+            const getC = k => idxMap[k] !== undefined ? cnts[idxMap[k]] : 0;
+            const gS = getS("g"), bS = getS("b"), sagS = getS("sag"), dispS = getS("disp"), edS = getS("ed"),
+                  mkS = getS("mk"), cmS = getS("cm"), ffS = getS("ff"), faS = getS("fa"), mgS = getS("mg");
+            const scale = (tot, c) => (tot === null || c === 0) ? null : (mode === "total" ? tot : (mode === "per100" ? (togSum > 0 ? (tot / togSum) * 100 : null) : tot / c));
+
+            out.pts = scale((gS !== null && bS !== null) ? gS * 6 + bS : null, getC("g"));
+            out.fk_diff = scale((ffS !== null && faS !== null) ? ffS - faS : null, getC("ff"));
+            out.ineff_disp = scale((dispS !== null && edS !== null) ? dispS - edS : null, getC("ed"));
+            out.uncont_mk = scale((mkS !== null && cmS !== null) ? mkS - cmS : null, getC("cm"));
+            out.tga = (gS !== null && sagS > 0) ? (gS / sagS) * 100 : null;
+            out.tde = (edS !== null && dispS > 0) ? (edS / dispS) * 100 : null;
+            out.mg_per_disp = (mgS !== null && dispS > 0) ? (mgS / dispS) : null;
+            return out;
+        }
+
+        function renderCareer() {
+            const mode = careerModeEl.value;
+            const statKeys = meta.row_fields.slice(10);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const statCols = columns.filter(c => c.group === "avg");
+
+            const headHtml = `<tr class="col-row single-head">
+                <th class="left sticky-col">Season</th>
+                <th class="left">Team</th>
+                ${statCols.map(c => `<th data-key="${c.key}">${AFL.escapeHtml(c.label)}</th>`).join("")}
+            </tr>`;
+            document.getElementById("careerHead").innerHTML = headHtml;
+            AFL.bindTooltipEvents(document.getElementById("careerHead"), new Map(columns.map(c => [c.key, c])));
+
+            const seasons = [...playerLogsBySeason.keys()].sort((a, b) => a - b);
+            const allRows = [];
+            const bodyRows = seasons.map(yr => {
+                const rows = playerLogsBySeason.get(yr);
+                allRows.push(...rows);
+                const agg = aggregateRows(rows, statKeys, idxMap, mode);
+                return renderCareerRow(String(yr), agg, statCols, mode, false);
+            });
+
+            if (allRows.length > 0) {
+                const totalAgg = aggregateRows(allRows, statKeys, idxMap, mode);
+                bodyRows.push(renderCareerRow("Career", totalAgg, statCols, mode, true));
+            }
+            document.getElementById("careerBody").innerHTML = bodyRows.join("");
+        }
+
+        function renderCareerRow(label, agg, statCols, mode, isTotal) {
+            const cells = statCols.map(col => {
+                const v = agg[col.key];
+                if (v === null || v === undefined) return "<td>&mdash;</td>";
+                const dec = (mode === "total" && !col.isRate && col.decimals > 0) ? 0 : col.decimals;
+                return `<td>${Number(v).toFixed(dec)}</td>`;
+            }).join("");
+            return `<tr class="${isTotal ? "total-row" : ""}">
+                <td class="left sticky-col">${label}</td>
+                <td class="left">${AFL.escapeHtml(agg.teams)}</td>
+                ${cells}
+            </tr>`;
+        }
+
+        function renderMatchLog() {
+            const yr = Number(logSeasonEl.value);
+            const rows = playerLogsBySeason.get(yr) || [];
+            const matches = seasonMatchesMap.get(yr) || [];
+            const statKeys = meta.row_fields.slice(10);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const statCols = columns.filter(c => c.group === "avg" && c.key !== "gp");
+
+            document.getElementById("logHead").innerHTML = `<tr class="col-row single-head">
+                <th class="left sticky-col">Date</th>
+                <th class="left">Round</th>
+                <th class="left">Team</th>
+                <th class="left">Loc</th>
+                <th class="left">Opponent</th>
+                <th class="left">Result</th>
+                <th class="left">Venue</th>
+                ${statCols.map(c => `<th data-key="${c.key}">${AFL.escapeHtml(c.label)}</th>`).join("")}
+            </tr>`;
+            AFL.bindTooltipEvents(document.getElementById("logHead"), new Map(columns.map(c => [c.key, c])));
+
+            const sorted = [...rows].sort((a, b) => a[2].localeCompare(b[2]));
+            document.getElementById("logBody").innerHTML = sorted.map(r => {
+                const m = matches[r[1]] || [];
+                const roundName = m[3] || "";
+                const resCode = r[8], mar = r[9];
+                let resHtml = "&mdash;";
+                if (resCode !== null && resCode !== undefined) {
+                    const wl = resCode === 1 ? '<span class="win-badge">W</span>' : (resCode === 0 ? '<span class="loss-badge">L</span>' : "D");
+                    const scoreStr = (m[9] !== null && m[12] !== null) ? (r[6] === 1 ? `${m[9]}–${m[12]}` : `${m[12]}–${m[9]}`) : "";
+                    resHtml = `${wl} ${scoreStr} (${mar > 0 ? "+" + mar : mar})`;
+                }
+
+                const vals = {};
+                for (let s = 0; s < statKeys.length; s++) vals[statKeys[s]] = r[10 + s];
+                vals.pts = (vals.g !== null && vals.b !== null) ? vals.g * 6 + vals.b : null;
+                vals.fk_diff = (vals.ff !== null && vals.fa !== null) ? vals.ff - vals.fa : null;
+                vals.ineff_disp = (vals.disp !== null && vals.ed !== null) ? vals.disp - vals.ed : null;
+                vals.uncont_mk = (vals.mk !== null && vals.cm !== null) ? vals.mk - vals.cm : null;
+                vals.tga = (vals.g !== null && vals.sag > 0) ? (vals.g / vals.sag) * 100 : null;
+                vals.tde = (vals.ed !== null && vals.disp > 0) ? (vals.ed / vals.disp) * 100 : null;
+                vals.mg_per_disp = (vals.mg !== null && vals.disp > 0) ? (vals.mg / vals.disp) : null;
+
+                const cells = statCols.map(col => {
+                    const v = vals[col.key];
+                    if (v === null || v === undefined) return "<td>&mdash;</td>";
+                    const dec = col.derived ? col.decimals : (col.isRate ? col.decimals : 0);
+                    return `<td>${Number(v).toFixed(dec)}</td>`;
+                }).join("");
+
+                return `<tr>
+                    <td class="left sticky-col">${r[2]}</td>
+                    <td class="left">${AFL.escapeHtml(roundName)}</td>
+                    <td class="left">${AFL.escapeHtml(meta.teams[r[3]] || "")}</td>
+                    <td class="left">${r[6] === 1 ? "Home" : "Away"}</td>
+                    <td class="left">${AFL.escapeHtml(meta.teams[r[4]] || "")}</td>
+                    <td class="left">${resHtml}</td>
+                    <td class="left">${AFL.escapeHtml(meta.venues[r[5]] || "")}</td>
+                    ${cells}
+                </tr>`;
+            }).join("");
+        }
+
+        async function boot() {
+            const core = await AFL.loadCore();
+            meta = core.meta; columns = core.columns; players = core.players;
+            playerIdx = players.findIndex(p => p[0] === targetId);
+            if (playerIdx === -1) {
+                document.getElementById("bioCard").textContent = "Player not found.";
+                return;
+            }
+            renderBio();
+
+            await Promise.all(meta.seasons.map(async yr => {
+                const [stats, matches] = await Promise.all([AFL.loadSeasonStats(yr), AFL.loadSeasonMatches(yr)]);
+                const pRows = stats.filter(r => r[0] === playerIdx);
+                if (pRows.length > 0) {
+                    playerLogsBySeason.set(yr, pRows);
+                    seasonMatchesMap.set(yr, matches);
+                }
+            }));
+
+            const seasons = [...playerLogsBySeason.keys()].sort((a, b) => b - a);
+            seasons.forEach(yr => {
+                const opt = document.createElement("option");
+                opt.value = String(yr);
+                opt.textContent = String(yr);
+                logSeasonEl.appendChild(opt);
+            });
+
+            careerModeEl.addEventListener("change", renderCareer);
+            logSeasonEl.addEventListener("change", renderMatchLog);
+            renderCareer();
+            if (seasons.length > 0) renderMatchLog();
+        }
+        boot();
+    })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AFL Clubs & Ladder | Sports Reference Hub</title>
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+    <div id="aflHeader"></div>
+    <h1>AFL Clubs, Ladder &amp; Team Averages</h1>
+    <p class="subtitle">Season ladder standings and per-game club statistical averages.</p>
+
+    <div class="filter-panel">
+        <div class="filter-row">
+            <div class="filter-group"><label for="seasonSel">Season:</label><select id="seasonSel"></select></div>
+            <div class="filter-group">
+                <label for="stageSel">Stage:</label>
+                <select id="stageSel">
+                    <option value="ha">Home &amp; Away (Ladder)</option>
+                    <option value="all">All Matches (Incl. Finals)</option>
+                    <option value="finals">Finals Only</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <h2>Club Standings</h2>
+    <div class="table-wrap" style="max-height: 45vh; margin-bottom: 18px;">
+        <table>
+            <thead>
+                <tr class="col-row single-head">
+                    <th class="left sticky-col">Team</th>
+                    <th>Played</th><th>Wins</th><th>Losses</th><th>Draws</th>
+                    <th>Points</th><th>For</th><th>Against</th><th>Percentage %</th>
+                </tr>
+            </thead>
+            <tbody id="ladderBody"></tbody>
+        </table>
+    </div>
+
+    <h2>Team Per-Game Stat Averages</h2>
+    <div class="table-wrap" style="max-height: 50vh;">
+        <table>
+            <thead id="teamStatsHead"></thead>
+            <tbody id="teamStatsBody"></tbody>
+        </table>
+    </div>
+
+    <script src="./shared.js"></script>
+    <script>
+    (function () {
+        AFL.renderNav("teams");
+        let meta, columns;
+        const TEAM_STAT_KEYS = ["disp","k","hb","cp","up","mk","cm","g","b","i50","r50","mg","cl","ho","tk","pa","int","clg","to","af","rat"];
+
+        async function refresh() {
+            const yr = Number(document.getElementById("seasonSel").value);
+            const stage = document.getElementById("stageSel").value;
+            const [matches, stats] = await Promise.all([AFL.loadSeasonMatches(yr), AFL.loadSeasonStats(yr)]);
+
+            // 1. Ladder from matches
+            const ladder = new Map();
+            const ensureTeam = tIdx => {
+                if (!ladder.has(tIdx)) ladder.set(tIdx, { tIdx, p: 0, w: 0, l: 0, d: 0, pts: 0, pf: 0, pa: 0 });
+                return ladder.get(tIdx);
+            };
+
+            for (const m of matches) {
+                if (stage === "ha" && m[13] !== 0) continue;
+                if (stage === "finals" && m[13] !== 1) continue;
+                const ht = m[5], at = m[6], hs = m[9], as = m[12];
+                if (hs === null || as === null || ht < 0 || at < 0) continue;
+                const h = ensureTeam(ht), a = ensureTeam(at);
+                h.p++; a.p++; h.pf += hs; h.pa += as; a.pf += as; a.pa += hs;
+                if (hs > as) { h.w++; h.pts += 4; a.l++; }
+                else if (as > hs) { a.w++; a.pts += 4; h.l++; }
+                else { h.d++; a.d++; h.pts += 2; a.pts += 2; }
+            }
+
+            const ladderRows = [...ladder.values()].map(x => ({
+                ...x,
+                name: meta.teams[x.tIdx],
+                pct: x.pa > 0 ? (x.pf / x.pa) * 100 : 0,
+            })).sort((a, b) => (b.pts - a.pts) || (b.pct - a.pct));
+
+            document.getElementById("ladderBody").innerHTML = ladderRows.map((x, idx) => `<tr>
+                <td class="left sticky-col"><b>${idx + 1}.</b> ${AFL.escapeHtml(x.name)}</td>
+                <td>${x.p}</td><td>${x.w}</td><td>${x.l}</td><td>${x.d}</td>
+                <td><b>${x.pts}</b></td><td>${x.pf}</td><td>${x.pa}</td><td>${x.pct.toFixed(1)}%</td>
+            </tr>`).join("");
+
+            // 2. Team per-game totals averaged across matches
+            const statKeys = meta.row_fields.slice(10);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const matchTeamTotals = new Map();
+
+            for (const r of stats) {
+                if (stage === "ha" && r[7] !== 0) continue;
+                if (stage === "finals" && r[7] !== 1) continue;
+                const key = `${r[3]}_${r[1]}`;
+                if (!matchTeamTotals.has(key)) {
+                    matchTeamTotals.set(key, { tIdx: r[3], sums: new Float64Array(TEAM_STAT_KEYS.length) });
+                }
+                const entry = matchTeamTotals.get(key);
+                TEAM_STAT_KEYS.forEach((sk, kIdx) => {
+                    const v = r[10 + idxMap[sk]];
+                    if (v !== null && v !== undefined) entry.sums[kIdx] += v;
+                });
+            }
+
+            const teamAgg = new Map();
+            for (const mt of matchTeamTotals.values()) {
+                if (!teamAgg.has(mt.tIdx)) teamAgg.set(mt.tIdx, { tIdx: mt.tIdx, gp: 0, sums: new Float64Array(TEAM_STAT_KEYS.length) });
+                const ta = teamAgg.get(mt.tIdx);
+                ta.gp++;
+                for (let i = 0; i < TEAM_STAT_KEYS.length; i++) ta.sums[i] += mt.sums[i];
+            }
+
+            const colDefs = TEAM_STAT_KEYS.map(k => columns.find(c => c.key === k)).filter(Boolean);
+            document.getElementById("teamStatsHead").innerHTML = `<tr class="col-row single-head">
+                <th class="left sticky-col">Team</th><th>Games</th>
+                ${colDefs.map(c => `<th data-key="${c.key}">${AFL.escapeHtml(c.label)}</th>`).join("")}
+            </tr>`;
+            AFL.bindTooltipEvents(document.getElementById("teamStatsHead"), new Map(columns.map(c => [c.key, c])));
+
+            const teamRows = [...teamAgg.values()].sort((a, b) => (meta.teams[a.tIdx] || "").localeCompare(meta.teams[b.tIdx] || ""));
+            document.getElementById("teamStatsBody").innerHTML = teamRows.map(ta => `<tr>
+                <td class="left sticky-col">${AFL.escapeHtml(meta.teams[ta.tIdx] || "")}</td>
+                <td>${ta.gp}</td>
+                ${colDefs.map((c, i) => `<td>${(ta.sums[i] / ta.gp).toFixed(c.decimals)}</td>`).join("")}
+            </tr>`).join("");
+        }
+
+        async function boot() {
+            const core = await AFL.loadCore();
+            meta = core.meta; columns = core.columns;
+            const sEl = document.getElementById("seasonSel");
+            [...meta.seasons].reverse().forEach(y => sEl.add(new Option(y, y, y === meta.default_season, y === meta.default_season)));
+            sEl.addEventListener("change", refresh);
+            document.getElementById("stageSel").addEventListener("change", refresh);
+            refresh();
+        }
+        boot();
+    })();
+    </script>
+</body>
+</html>

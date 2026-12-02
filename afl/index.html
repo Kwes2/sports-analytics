@@ -3,286 +3,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AFL Player Stats | Sports Reference Hub</title>
-    <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            margin: 0;
-            padding: 10px 20px 30px 20px;
-            background-color: #fff;
-            color: #222;
-            font-size: 13px;
-        }
-        header {
-            border-bottom: 2px solid #333;
-            padding-bottom: 8px;
-            margin-bottom: 14px;
-        }
-        .sport-nav {
-            display: flex;
-            gap: 12px;
-            font-size: 16px;
-            font-weight: bold;
-            margin-bottom: 6px;
-        }
-        .sport-nav a {
-            color: #333;
-            text-decoration: none;
-            padding: 4px 8px;
-            border-radius: 2px;
-        }
-        .sport-nav a:hover, .sport-nav a.active {
-            background-color: #333;
-            color: #fff;
-        }
-        h1 {
-            font-size: 20px;
-            margin: 0 0 4px 0;
-        }
-        .subtitle {
-            color: #555;
-            font-size: 12px;
-            margin: 0 0 12px 0;
-        }
-
-        .filter-panel {
-            border: 1px solid #bbb;
-            background: #f6f6f6;
-            padding: 10px 12px;
-            margin-bottom: 10px;
-        }
-        .filter-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px 18px;
-            align-items: center;
-            margin-bottom: 8px;
-        }
-        .filter-row:last-child {
-            margin-bottom: 0;
-        }
-        .filter-group {
-            display: flex;
-            align-items: center;
-            gap: 5px;
-        }
-        .filter-group label {
-            font-weight: bold;
-            font-size: 12px;
-            color: #333;
-        }
-        input[type="date"], input[type="number"], input[type="text"], select {
-            font-size: 12px;
-            padding: 2px 5px;
-            border: 1px solid #999;
-            background: #fff;
-        }
-        button {
-            font-size: 12px;
-            padding: 3px 8px;
-            border: 1px solid #888;
-            background: #e9e9e9;
-            cursor: pointer;
-        }
-        button:hover {
-            background: #dcdcdc;
-        }
-        button.preset-btn.active {
-            background: #333;
-            color: #fff;
-            border-color: #333;
-        }
-
-        details {
-            margin-top: 6px;
-            border-top: 1px solid #ddd;
-            padding-top: 6px;
-        }
-        summary {
-            cursor: pointer;
-            font-weight: bold;
-            font-size: 12px;
-            color: #0056b3;
-            user-select: none;
-        }
-        .checkbox-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-            gap: 3px 10px;
-            margin-top: 6px;
-            font-size: 12px;
-        }
-        .checkbox-grid label {
-            font-weight: normal;
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            cursor: pointer;
-        }
-        .mini-actions {
-            margin-top: 4px;
-            display: flex;
-            gap: 6px;
-        }
-
-        .status-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-bottom: 6px;
-            font-size: 12px;
-            color: #444;
-        }
-
-        /* Scrollable container so sticky header rows & sticky player column work together */
-        .table-wrap {
-            max-height: 74vh;
-            overflow: auto;
-            border: 1px solid #999;
-            background: #fff;
-        }
-        table {
-            border-collapse: separate;
-            border-spacing: 0;
-            width: 100%;
-            font-size: 12px;
-            font-variant-numeric: tabular-nums;
-        }
-        thead tr.group-row th {
-            position: sticky;
-            top: 0;
-            z-index: 4;
-            height: 23px;
-            box-sizing: border-box;
-            background: #d8d8d8;
-            border-bottom: 1px solid #999;
-            text-align: center;
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            padding: 3px 6px;
-        }
-        thead tr.col-row th {
-            position: sticky;
-            top: 23px;
-            z-index: 4;
-            background: #eee;
-            border-bottom: 2px solid #666;
-            border-right: 1px solid #ccc;
-            padding: 5px 7px;
-            text-align: right;
-            white-space: nowrap;
-            cursor: pointer;
-            user-select: none;
-        }
-        thead tr.col-row th.left {
-            text-align: left;
-        }
-        thead tr.col-row th:hover {
-            background: #e0e0e0;
-        }
-        thead tr.col-row th.sorted {
-            background: #d5e2f2;
-            color: #000;
-        }
-
-        /* Sticky first column (Player Name) on horizontal scroll */
-        th.sticky-col, td.sticky-col {
-            position: sticky;
-            left: 0;
-            border-right: 2px solid #999 !important;
-        }
-        thead tr.col-row th.sticky-col {
-            z-index: 6;
-            background: #e6e6e6;
-        }
-        thead tr.col-row th.sticky-col.sorted {
-            background: #d5e2f2;
-        }
-        tbody td.sticky-col {
-            z-index: 2;
-            background: #fff;
-        }
-        tbody tr:nth-child(even) td.sticky-col {
-            background: #f9f9f9;
-        }
-        tbody tr:hover td.sticky-col {
-            background: #ffffd8;
-        }
-
-        tbody td {
-            border-bottom: 1px solid #ddd;
-            border-right: 1px solid #eee;
-            padding: 3px 7px;
-            text-align: right;
-            white-space: nowrap;
-        }
-        tbody td.left {
-            text-align: left;
-        }
-        tbody td.player-cell {
-            font-weight: 600;
-            color: #004499;
-        }
-        tbody tr:nth-child(even) td {
-            background: #f9f9f9;
-        }
-        tbody tr:hover td {
-            background: #ffffd8;
-        }
-        .section-divider {
-            border-left: 2px solid #888 !important;
-        }
-
-        /* Floating Tooltip */
-        #statTooltip {
-            position: fixed;
-            display: none;
-            z-index: 9999;
-            max-width: 300px;
-            background: #222;
-            color: #fff;
-            border: 1px solid #000;
-            padding: 7px 9px;
-            font-size: 12px;
-            line-height: 1.4;
-            pointer-events: none;
-            box-shadow: 2px 2px 6px rgba(0,0,0,0.25);
-        }
-        #statTooltip .tt-title {
-            font-weight: bold;
-            margin-bottom: 3px;
-        }
-        #statTooltip .tt-dir {
-            font-size: 11px;
-            font-weight: bold;
-            margin-bottom: 4px;
-        }
-        #statTooltip .dir-higher { color: #8be28b; }
-        #statTooltip .dir-lower { color: #ff9c9c; }
-        #statTooltip .dir-neutral { color: #cccccc; }
-    </style>
+    <title>AFL Player Stats & Splits | Sports Reference Hub</title>
+    <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-
-    <header>
-        <div class="sport-nav">
-            <a href="../">Home</a>
-            <a href="./" class="active">AFL</a>
-            <a href="../nfl/">NFL</a>
-            <a href="../nba/">NBA</a>
-            <a href="../nhl/">NHL</a>
-            <a href="../f1/">F1</a>
-        </div>
-    </header>
+    <div id="aflHeader"></div>
 
     <h1>AFL Player Statistics &amp; Splits</h1>
-    <p class="subtitle">Official AFL match-level player averages (2012–2026). Hover any column header for stat definitions and whether higher or lower is better.</p>
+    <p class="subtitle">Click any player name for career logs, or hover column headers for definitions &amp; higher/lower indicators.</p>
 
     <div class="filter-panel">
         <div class="filter-row">
+            <div class="filter-group">
+                <label for="statMode">View Mode:</label>
+                <select id="statMode">
+                    <option value="avg">Per-Game Averages</option>
+                    <option value="total">Span Totals</option>
+                    <option value="per100">Per 100% Time on Ground</option>
+                    <option value="pct">Position Percentiles (0–99)</option>
+                </select>
+            </div>
             <div class="filter-group">
                 <label for="fromDate">From:</label>
                 <input type="date" id="fromDate">
@@ -295,13 +35,13 @@
                 <button type="button" class="preset-btn active" data-preset="2026">2026</button>
                 <button type="button" class="preset-btn" data-preset="2025">2025</button>
                 <button type="button" class="preset-btn" data-preset="last3">2024–2026</button>
-                <button type="button" class="preset-btn" data-preset="all">All (2012–2026)</button>
+                <button type="button" class="preset-btn" data-preset="all">All Seasons</button>
             </div>
         </div>
 
         <div class="filter-row">
             <div class="filter-group">
-                <label for="splitSelect">Location Split:</label>
+                <label for="splitSelect">Location:</label>
                 <select id="splitSelect">
                     <option value="all">All (Home + Away)</option>
                     <option value="home">Home Only</option>
@@ -310,9 +50,7 @@
             </div>
             <div class="filter-group">
                 <label for="venueSelect">Venue:</label>
-                <select id="venueSelect">
-                    <option value="ALL">All Venues</option>
-                </select>
+                <select id="venueSelect"><option value="ALL">All Venues</option></select>
             </div>
             <div class="filter-group">
                 <label for="stageSelect">Stage:</label>
@@ -323,21 +61,33 @@
                 </select>
             </div>
             <div class="filter-group">
-                <label for="posSelect">Position:</label>
-                <select id="posSelect">
-                    <option value="ALL">All Positions</option>
+                <label for="resultSelect">Result:</label>
+                <select id="resultSelect">
+                    <option value="all">All Results</option>
+                    <option value="win">Wins Only</option>
+                    <option value="loss">Losses Only</option>
+                    <option value="close">Close Games (&le; 12 pts)</option>
+                    <option value="blowout">Big Margins (&ge; 30 pts)</option>
                 </select>
+            </div>
+            <div class="filter-group">
+                <label for="oppSelect">Opponent:</label>
+                <select id="oppSelect"><option value="ALL">All Opponents</option></select>
             </div>
         </div>
 
         <div class="filter-row">
             <div class="filter-group">
+                <label for="posSelect">Position:</label>
+                <select id="posSelect"><option value="ALL">All Positions</option></select>
+            </div>
+            <div class="filter-group">
                 <label for="playerSearch">Player:</label>
                 <input type="text" id="playerSearch" placeholder="Search name...">
             </div>
             <div class="filter-group">
-                <label for="minGames">Min Games Played:</label>
-                <input type="number" id="minGames" value="5" min="1" max="400" style="width: 55px;">
+                <label for="minGames">Min Games:</label>
+                <input type="number" id="minGames" value="5" min="1" max="500" style="width: 55px;">
             </div>
             <div class="filter-group">
                 <label><input type="checkbox" id="excludeZeroTog" checked> Exclude 0% Time on Ground</label>
@@ -348,7 +98,7 @@
         </div>
 
         <details>
-            <summary>Filter Teams (<span id="teamCountLabel">All 18</span>)</summary>
+            <summary>Filter Teams (<span id="teamCountLabel">All</span>)</summary>
             <div class="mini-actions">
                 <button type="button" id="teamsAllBtn">Select All</button>
                 <button type="button" id="teamsNoneBtn">Clear All</button>
@@ -359,8 +109,14 @@
         <details>
             <summary>Show / Hide Columns (<span id="colCountLabel">All</span>)</summary>
             <div class="mini-actions">
-                <button type="button" id="colsAllBtn">Show All Columns</button>
-                <button type="button" id="colsNoneBtn">Player Name Only</button>
+                <button type="button" class="col-preset active" data-colset="all">All Columns</button>
+                <button type="button" class="col-preset" data-colset="overview">Overview</button>
+                <button type="button" class="col-preset" data-colset="midfield">Midfield &amp; Clearances</button>
+                <button type="button" class="col-preset" data-colset="forward">Forward &amp; Scoring</button>
+                <button type="button" class="col-preset" data-colset="defence">Defence &amp; 1-on-1s</button>
+                <button type="button" class="col-preset" data-colset="ruck">Ruck</button>
+                <button type="button" class="col-preset" data-colset="bio">Bio &amp; Draft</button>
+                <button type="button" class="col-preset" data-colset="none">Player Name Only</button>
             </div>
             <div class="checkbox-grid" id="columnCheckboxes"></div>
         </details>
@@ -378,31 +134,34 @@
         </table>
     </div>
 
-    <div id="statTooltip"></div>
-
+    <script src="./shared.js"></script>
     <script>
     (function () {
-        const DATA_BASE = "./data/web";
+        AFL.renderNav("players");
 
-        let columns = [];
-        let meta = null;
-        let players = [];
-        const seasonCache = new Map();
-        let selectedTeams = new Set();
-        let visibleCols = new Set();
-        let sortCol = "disp";
-        let sortDir = "desc";
-        let lastRenderedRows = [];
-        let aggregatedPlayers = [];
-        let lastMatchedRowCount = null;
-        let cacheTag = "";
+        const COL_PRESETS = {
+            overview: new Set(["name","team","pos","jumper","age","gp","tog","disp","k","hb","mk","g","b","pts","tk","cl","mg","si","int","tde","af","rat"]),
+            midfield: new Set(["name","team","pos","gp","tog","disp","k","hb","cp","up","cpr","ed","tde","cc","sc","cl","cba","gbg","tk","pa","mg","rat"]),
+            forward:  new Set(["name","team","pos","gp","tog","disp","g","b","pts","sag","tga","ga","si","sl","i50","mi50","mol","f50gbg","o1o1","o1o1_w","o1o1_wp","ti50","rat"]),
+            defence:  new Set(["name","team","pos","gp","tog","disp","k","tde","r50","int","im","one_pct","sp","d1o1","d1o1_l","d1o1_lp","dhpa","ki","kipo","clg","to","rat"]),
+            ruck:     new Set(["name","team","pos","height","gp","tog","disp","cp","ho","rc","hta","hwp","htar","cc","sc","cl","cba","cm","g","tk","af","rat"]),
+            bio:      new Set(["name","team","pos","jumper","captain","age","height","draft_yr","draft_type","draft_pick","debut_yr","recruited","gp"]),
+        };
+
+        let meta = null, columns = [], players = [];
+        let selectedTeams = new Set(), visibleCols = new Set();
+        let sortCol = "disp", sortDir = "desc";
+        let aggregatedPlayers = [], lastRenderedRows = [], lastMatchedRowCount = null;
 
         const els = {
+            statMode: document.getElementById("statMode"),
             fromDate: document.getElementById("fromDate"),
             toDate: document.getElementById("toDate"),
             splitSelect: document.getElementById("splitSelect"),
             venueSelect: document.getElementById("venueSelect"),
             stageSelect: document.getElementById("stageSelect"),
+            resultSelect: document.getElementById("resultSelect"),
+            oppSelect: document.getElementById("oppSelect"),
             posSelect: document.getElementById("posSelect"),
             playerSearch: document.getElementById("playerSearch"),
             minGames: document.getElementById("minGames"),
@@ -414,81 +173,15 @@
             statusText: document.getElementById("statusText"),
             tableHead: document.getElementById("tableHead"),
             tableBody: document.getElementById("tableBody"),
-            tooltip: document.getElementById("statTooltip"),
         };
-
-        function escapeHtml(str) {
-            return String(str ?? "")
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;");
-        }
-
-        function calcAge(dobStr, refDateStr) {
-            if (!dobStr) return null;
-            const dob = Date.parse(dobStr);
-            const ref = Date.parse(refDateStr);
-            if (Number.isNaN(dob) || Number.isNaN(ref)) return null;
-            return (ref - dob) / (1000 * 60 * 60 * 24 * 365.25);
-        }
-
-        async function loadSeason(year) {
-            if (seasonCache.has(year)) return seasonCache.get(year);
-            const res = await fetch(`${DATA_BASE}/stats_${year}.json${cacheTag}`);
-            if (!res.ok) throw new Error(`Failed to load stats_${year}.json`);
-            const data = await res.json();
-            seasonCache.set(year, data);
-            return data;
-        }
 
         function updateTeamCountLabel() {
             const total = meta.teams.length;
-            els.teamCountLabel.textContent = selectedTeams.size === total
-                ? `All ${total}`
-                : `${selectedTeams.size} / ${total}`;
+            els.teamCountLabel.textContent = selectedTeams.size === total ? `All ${total}` : `${selectedTeams.size} / ${total}`;
         }
 
         function updateColCountLabel() {
-            els.colCountLabel.textContent = visibleCols.size === columns.length
-                ? `All ${columns.length}`
-                : `${visibleCols.size} / ${columns.length}`;
-        }
-
-        function showTooltip(colDef, evt) {
-            if (!colDef) return;
-            let dirHtml = '<div class="tt-dir dir-neutral">Context / Role Dependent</div>';
-            if (colDef.better === "higher") {
-                dirHtml = '<div class="tt-dir dir-higher">&#9650; Higher is better</div>';
-            } else if (colDef.better === "lower") {
-                dirHtml = '<div class="tt-dir dir-lower">&#9660; Lower is better</div>';
-            }
-            els.tooltip.innerHTML = `
-                <div class="tt-title">${escapeHtml(colDef.label)} (${escapeHtml(colDef.category)})</div>
-                ${dirHtml}
-                <div>${escapeHtml(colDef.tooltip)}</div>
-            `;
-            els.tooltip.style.display = "block";
-            moveTooltip(evt);
-        }
-
-        function moveTooltip(evt) {
-            const pad = 14;
-            let left = evt.clientX + pad;
-            let top = evt.clientY + pad;
-            const rect = els.tooltip.getBoundingClientRect();
-            if (left + rect.width > window.innerWidth - 10) {
-                left = Math.max(10, evt.clientX - rect.width - pad);
-            }
-            if (top + rect.height > window.innerHeight - 10) {
-                top = Math.max(10, evt.clientY - rect.height - pad);
-            }
-            els.tooltip.style.left = `${left}px`;
-            els.tooltip.style.top = `${top}px`;
-        }
-
-        function hideTooltip() {
-            els.tooltip.style.display = "none";
+            els.colCountLabel.textContent = visibleCols.size === columns.length ? `All ${columns.length}` : `${visibleCols.size} / ${columns.length}`;
         }
 
         function initControls() {
@@ -506,7 +199,12 @@
                 opt.textContent = v;
                 els.venueSelect.appendChild(opt);
             });
-
+            meta.teams.forEach((t, idx) => {
+                const opt = document.createElement("option");
+                opt.value = String(idx);
+                opt.textContent = t;
+                els.oppSelect.appendChild(opt);
+            });
             meta.positions.forEach(p => {
                 const opt = document.createElement("option");
                 opt.value = p;
@@ -558,27 +256,35 @@
                     document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
                     btn.classList.add("active");
                     const p = btn.dataset.preset;
-                    if (p === "2026") {
-                        els.fromDate.value = "2026-01-01";
-                        els.toDate.value = meta.max_date;
-                    } else if (p === "2025") {
-                        els.fromDate.value = "2025-01-01";
-                        els.toDate.value = "2025-12-31";
-                    } else if (p === "last3") {
-                        els.fromDate.value = "2024-01-01";
-                        els.toDate.value = meta.max_date;
-                    } else {
-                        els.fromDate.value = meta.min_date;
-                        els.toDate.value = meta.max_date;
-                    }
+                    if (p === "2026") { els.fromDate.value = `${defYear}-01-01`; els.toDate.value = meta.max_date; }
+                    else if (p === "2025") { els.fromDate.value = "2025-01-01"; els.toDate.value = "2025-12-31"; }
+                    else if (p === "last3") { els.fromDate.value = `${defYear - 2}-01-01`; els.toDate.value = meta.max_date; }
+                    else { els.fromDate.value = meta.min_date; els.toDate.value = meta.max_date; }
                     refreshTable();
                 });
             });
 
+            document.querySelectorAll(".col-preset").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll(".col-preset").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    const k = btn.dataset.colset;
+                    if (k === "all") visibleCols = new Set(columns.map(c => c.key));
+                    else if (k === "none") visibleCols = new Set(["name"]);
+                    else visibleCols = new Set(COL_PRESETS[k]);
+                    els.columnCheckboxes.querySelectorAll("input").forEach(cb => {
+                        cb.checked = visibleCols.has(cb.dataset.colKey);
+                    });
+                    updateColCountLabel();
+                    renderTable();
+                });
+            });
+
             [els.fromDate, els.toDate, els.splitSelect, els.venueSelect, els.stageSelect,
-             els.posSelect, els.minGames, els.excludeZeroTog].forEach(el => {
+             els.resultSelect, els.oppSelect, els.excludeZeroTog].forEach(el => {
                 el.addEventListener("change", refreshTable);
             });
+            [els.statMode, els.posSelect, els.minGames].forEach(el => el.addEventListener("change", () => renderTable()));
             els.playerSearch.addEventListener("input", () => renderTable());
 
             document.getElementById("teamsAllBtn").addEventListener("click", () => {
@@ -596,27 +302,15 @@
                 refreshTable();
             });
 
-            document.getElementById("colsAllBtn").addEventListener("click", () => {
-                visibleCols = new Set(columns.map(c => c.key));
-                els.columnCheckboxes.querySelectorAll("input").forEach(cb => { cb.checked = true; });
-                updateColCountLabel();
-                renderTable();
-            });
-            document.getElementById("colsNoneBtn").addEventListener("click", () => {
-                visibleCols = new Set(columns.filter(c => c.locked).map(c => c.key));
-                els.columnCheckboxes.querySelectorAll("input").forEach(cb => {
-                    cb.checked = visibleCols.has(cb.dataset.colKey);
-                });
-                updateColCountLabel();
-                renderTable();
-            });
-
             document.getElementById("resetBtn").addEventListener("click", () => {
-                els.fromDate.value = `${meta.default_season}-01-01`;
+                els.statMode.value = "avg";
+                els.fromDate.value = `${defYear}-01-01`;
                 els.toDate.value = meta.max_date;
                 els.splitSelect.value = "all";
                 els.venueSelect.value = "ALL";
                 els.stageSelect.value = "all";
+                els.resultSelect.value = "all";
+                els.oppSelect.value = "ALL";
                 els.posSelect.value = "ALL";
                 els.playerSearch.value = "";
                 els.minGames.value = "5";
@@ -626,13 +320,24 @@
                     selectedTeams.add(Number(cb.dataset.teamIdx));
                 });
                 updateTeamCountLabel();
-                document.querySelectorAll(".preset-btn").forEach(b => {
-                    b.classList.toggle("active", b.dataset.preset === "2026");
-                });
+                document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b.dataset.preset === "2026"));
                 refreshTable();
             });
 
-            document.getElementById("exportCsvBtn").addEventListener("click", exportCsv);
+            document.getElementById("exportCsvBtn").addEventListener("click", () => {
+                const activeCols = columns.filter(c => visibleCols.has(c.key));
+                const mode = els.statMode.value;
+                const rows = lastRenderedRows.map(r => activeCols.map(c => {
+                    const v = r[c.key];
+                    if (v === null || v === undefined || v === "") return "";
+                    if (c.type === "num") {
+                        const dec = mode === "pct" && c.group === "avg" && c.key !== "gp" ? 0 : (mode === "total" && !c.isRate && c.decimals > 0 ? 0 : c.decimals);
+                        return Number(v.toFixed(dec));
+                    }
+                    return v;
+                }));
+                AFL.downloadCsv(`afl_${AFL.getComp()}_${mode}_${els.fromDate.value}_to_${els.toDate.value}.csv`, activeCols.map(c => c.label), rows);
+            });
         }
 
         async function refreshTable() {
@@ -647,16 +352,19 @@
             }
 
             els.statusText.textContent = `Loading seasons (${yearsNeeded.join(", ")})...`;
-            const seasonArrays = await Promise.all(yearsNeeded.map(loadSeason));
+            const seasonArrays = await Promise.all(yearsNeeded.map(AFL.loadSeasonStats));
 
             const split = els.splitSelect.value;
             const venueVal = els.venueSelect.value;
             const stage = els.stageSelect.value;
+            const resFilter = els.resultSelect.value;
+            const oppFilter = els.oppSelect.value;
             const excludeZero = els.excludeZeroTog.checked;
 
-            const statFieldOffset = 6;
-            const statKeys = meta.row_fields.slice(statFieldOffset);
-            const togOffset = statFieldOffset + statKeys.indexOf("tog");
+            const OFFSET = 10; // [p, m, d, t, o, v, h, f, res, mar, ...stats]
+            const statKeys = meta.row_fields.slice(OFFSET);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const togPos = OFFSET + idxMap["tog"];
 
             const aggMap = new Map();
             let matchedRowCount = 0;
@@ -664,15 +372,20 @@
             for (const rows of seasonArrays) {
                 for (let i = 0; i < rows.length; i++) {
                     const r = rows[i];
-                    const d = r[1];
+                    const d = r[2];
                     if (d < fromDate || d > toDate) continue;
-                    if (!selectedTeams.has(r[2])) continue;
-                    if (venueVal !== "ALL" && r[3] !== Number(venueVal)) continue;
-                    if (split === "home" && r[4] !== 1) continue;
-                    if (split === "away" && r[4] !== 0) continue;
-                    if (stage === "ha" && r[5] !== 0) continue;
-                    if (stage === "finals" && r[5] !== 1) continue;
-                    if (excludeZero && (!r[togOffset] || r[togOffset] <= 0)) continue;
+                    if (!selectedTeams.has(r[3])) continue;
+                    if (oppFilter !== "ALL" && r[4] !== Number(oppFilter)) continue;
+                    if (venueVal !== "ALL" && r[5] !== Number(venueVal)) continue;
+                    if (split === "home" && r[6] !== 1) continue;
+                    if (split === "away" && r[6] !== 0) continue;
+                    if (stage === "ha" && r[7] !== 0) continue;
+                    if (stage === "finals" && r[7] !== 1) continue;
+                    if (resFilter === "win" && r[8] !== 1) continue;
+                    if (resFilter === "loss" && r[8] !== 0) continue;
+                    if (resFilter === "close" && (r[9] === null || Math.abs(r[9]) > 12)) continue;
+                    if (resFilter === "blowout" && (r[9] === null || Math.abs(r[9]) < 30)) continue;
+                    if (excludeZero && (!r[togPos] || r[togPos] <= 0)) continue;
 
                     matchedRowCount++;
                     const pIdx = r[0];
@@ -682,7 +395,7 @@
                             pIdx,
                             gp: 0,
                             lastDate: d,
-                            lastTeamIdx: r[2],
+                            lastTeamIdx: r[3],
                             sums: new Float64Array(statKeys.length),
                             counts: new Int32Array(statKeys.length),
                         };
@@ -691,10 +404,10 @@
                     entry.gp++;
                     if (d >= entry.lastDate) {
                         entry.lastDate = d;
-                        entry.lastTeamIdx = r[2];
+                        entry.lastTeamIdx = r[3];
                     }
                     for (let s = 0; s < statKeys.length; s++) {
-                        const val = r[statFieldOffset + s];
+                        const val = r[OFFSET + s];
                         if (val !== null && val !== undefined) {
                             entry.sums[s] += val;
                             entry.counts[s]++;
@@ -706,13 +419,14 @@
             aggregatedPlayers = [];
             for (const entry of aggMap.values()) {
                 const p = players[entry.pIdx];
-                const rowObj = {
+                aggregatedPlayers.push({
+                    pid: p[0],
                     name: p[1],
                     team: meta.teams[entry.lastTeamIdx] || "",
                     pos: p[2] || "",
                     jumper: p[3],
                     captain: p[4] || "",
-                    age: calcAge(p[5], toDate),
+                    age: AFL.calcAge(p[5], toDate),
                     height: p[6],
                     draft_yr: p[7],
                     draft_type: p[8] || "",
@@ -720,29 +434,121 @@
                     debut_yr: p[10],
                     recruited: p[11] || "",
                     gp: entry.gp,
-                };
-                for (let s = 0; s < statKeys.length; s++) {
-                    rowObj[statKeys[s]] = entry.counts[s] > 0 ? entry.sums[s] / entry.counts[s] : null;
-                }
-                aggregatedPlayers.push(rowObj);
+                    _sums: entry.sums,
+                    _counts: entry.counts,
+                    _idxMap: idxMap,
+                    _statKeys: statKeys,
+                });
             }
 
             lastMatchedRowCount = matchedRowCount;
             renderTable();
         }
 
+        function computeModeRows(baseRows, mode) {
+            const avgCols = columns.filter(c => c.group === "avg" && c.key !== "gp");
+
+            const out = baseRows.map(base => {
+                const r = Object.assign({}, base);
+                const sums = base._sums, cnts = base._counts, m = base._idxMap;
+                const togSum = sums[m["tog"]];
+
+                const getSum = (k) => (m[k] !== undefined && cnts[m[k]] > 0) ? sums[m[k]] : null;
+                const getCnt = (k) => (m[k] !== undefined) ? cnts[m[k]] : 0;
+
+                for (const col of avgCols) {
+                    const k = col.key;
+                    if (!col.derived) {
+                        const s = getSum(k), c = getCnt(k);
+                        if (s === null || c === 0) { r[k] = null; continue; }
+                        if (mode === "total") r[k] = col.isRate ? (s / c) : s;
+                        else if (mode === "per100") r[k] = col.isRate ? (s / c) : (togSum > 0 ? (s / togSum) * 100 : null);
+                        else r[k] = s / c;
+                    }
+                }
+
+                // Derived metrics
+                const gS = getSum("g"), bS = getSum("b"), sagS = getSum("sag");
+                const dispS = getSum("disp"), edS = getSum("ed"), mkS = getSum("mk"), cmS = getSum("cm");
+                const ffS = getSum("ff"), faS = getSum("fa"), mgS = getSum("mg");
+
+                const ptsTotal = (gS !== null && bS !== null) ? (gS * 6 + bS) : null;
+                const fkDiffTotal = (ffS !== null && faS !== null) ? (ffS - faS) : null;
+                const ineffTotal = (dispS !== null && edS !== null) ? (dispS - edS) : null;
+                const uncontMkTotal = (mkS !== null && cmS !== null) ? (mkS - cmS) : null;
+
+                const scaleCounting = (tot, cnt) => {
+                    if (tot === null || cnt === 0) return null;
+                    if (mode === "total") return tot;
+                    if (mode === "per100") return togSum > 0 ? (tot / togSum) * 100 : null;
+                    return tot / cnt;
+                };
+
+                r.pts = scaleCounting(ptsTotal, getCnt("g"));
+                r.fk_diff = scaleCounting(fkDiffTotal, getCnt("ff"));
+                r.ineff_disp = scaleCounting(ineffTotal, getCnt("ed"));
+                r.uncont_mk = scaleCounting(uncontMkTotal, getCnt("cm"));
+                r.tga = (gS !== null && sagS !== null && sagS > 0) ? (gS / sagS) * 100 : null;
+                r.tde = (edS !== null && dispS !== null && dispS > 0) ? (edS / dispS) * 100 : null;
+                r.mg_per_disp = (mgS !== null && dispS !== null && dispS > 0) ? (mgS / dispS) : null;
+                return r;
+            });
+
+            if (mode === "pct") {
+                // Group by position (fallback to all players if group < 5)
+                const byPos = new Map();
+                for (const r of out) {
+                    if (!byPos.has(r.pos)) byPos.set(r.pos, []);
+                    byPos.get(r.pos).push(r);
+                }
+                for (const col of avgCols) {
+                    for (const r of out) {
+                        const pool = (byPos.get(r.pos)?.length || 0) >= 5 ? byPos.get(r.pos) : out;
+                        const val = r[col.key];
+                        if (val === null || val === undefined) { r[col.key] = null; continue; }
+                        let validCount = 0, worseOrEq = 0;
+                        for (const o of pool) {
+                            const ov = o[col.key];
+                            if (ov === null || ov === undefined) continue;
+                            validCount++;
+                            if (col.better === "lower" ? (ov >= val) : (ov <= val)) worseOrEq++;
+                        }
+                        r[col.key] = validCount > 1 ? Math.round(((worseOrEq - 1) / (validCount - 1)) * 99) : 50;
+                    }
+                }
+            }
+            return out;
+        }
+
         function renderTable() {
+            const mode = els.statMode.value;
             const search = els.playerSearch.value.trim().toLowerCase();
             const posFilter = els.posSelect.value;
             const minGp = Math.max(1, Number(els.minGames.value) || 1);
+
+            const preFiltered = aggregatedPlayers.filter(r => {
+                if (r.gp < minGp) return false;
+                if (posFilter !== "ALL" && r.pos !== posFilter) return false;
+                if (search && !r.name.toLowerCase().includes(search)) return false;
+                return true;
+            });
+
+            const computedRows = computeModeRows(preFiltered, mode);
 
             const activeCols = columns.filter(c => visibleCols.has(c.key));
             const detailCount = activeCols.filter(c => c.group === "details").length;
             const avgCount = activeCols.filter(c => c.group === "avg").length;
 
+            const modeTitle = {
+                avg: "Per-Game Averages",
+                total: "Span Totals (Rates Unchanged)",
+                per100: "Per 100% Time on Ground",
+                pct: "Within-Position Percentiles (0–99)",
+            }[mode];
+
             let headHtml = '<tr class="group-row">';
             if (detailCount > 0) headHtml += `<th colspan="${detailCount}">Player Details</th>`;
-            if (avgCount > 0) headHtml += `<th colspan="${avgCount}" class="section-divider">Per-Game Averages</th>`;
+            if (avgCount > 0) headHtml += `<th colspan="${avgCount}" class="section-divider">${modeTitle}</th>`;
             headHtml += '</tr><tr class="col-row">';
 
             activeCols.forEach((col, idx) => {
@@ -754,60 +560,40 @@
                     isFirstAvg ? "section-divider" : "",
                 ].filter(Boolean).join(" ");
                 const arrow = col.key === sortCol ? (sortDir === "desc" ? " &#9660;" : " &#9650;") : "";
-                headHtml += `<th class="${classes}" data-key="${col.key}">${escapeHtml(col.label)}${arrow}</th>`;
+                headHtml += `<th class="${classes}" data-key="${col.key}">${AFL.escapeHtml(col.label)}${arrow}</th>`;
             });
             headHtml += "</tr>";
             els.tableHead.innerHTML = headHtml;
 
             const colByKey = new Map(columns.map(c => [c.key, c]));
+            AFL.bindTooltipEvents(els.tableHead, colByKey);
             els.tableHead.querySelectorAll("th[data-key]").forEach(th => {
-                const key = th.dataset.key;
-                const colDef = colByKey.get(key);
-
-                th.addEventListener("mouseenter", e => showTooltip(colDef, e));
-                th.addEventListener("mousemove", moveTooltip);
-                th.addEventListener("mouseleave", hideTooltip);
-
                 th.addEventListener("click", () => {
-                    if (sortCol === key) {
-                        sortDir = sortDir === "desc" ? "asc" : "desc";
-                    } else {
-                        sortCol = key;
-                        sortDir = colDef && colDef.type === "str" ? "asc" : "desc";
-                    }
+                    const key = th.dataset.key;
+                    const colDef = colByKey.get(key);
+                    if (sortCol === key) sortDir = sortDir === "desc" ? "asc" : "desc";
+                    else { sortCol = key; sortDir = colDef && colDef.type === "str" ? "asc" : "desc"; }
                     renderTable();
                 });
             });
 
-            const filtered = aggregatedPlayers.filter(r => {
-                if (r.gp < minGp) return false;
-                if (posFilter !== "ALL" && r.pos !== posFilter) return false;
-                if (search && !r.name.toLowerCase().includes(search)) return false;
-                return true;
-            });
-
             const sortDef = colByKey.get(sortCol);
-            filtered.sort((a, b) => {
-                const va = a[sortCol];
-                const vb = b[sortCol];
+            computedRows.sort((a, b) => {
+                const va = a[sortCol], vb = b[sortCol];
                 const aEmpty = va === null || va === undefined || va === "";
                 const bEmpty = vb === null || vb === undefined || vb === "";
                 if (aEmpty && bEmpty) return 0;
                 if (aEmpty) return 1;
                 if (bEmpty) return -1;
-
-                let cmp = 0;
-                if (sortDef && sortDef.type === "str") {
-                    cmp = String(va).localeCompare(String(vb));
-                } else {
-                    cmp = Number(va) - Number(vb);
-                }
+                const cmp = (sortDef && sortDef.type === "str")
+                    ? String(va).localeCompare(String(vb))
+                    : (Number(va) - Number(vb));
                 return sortDir === "asc" ? cmp : -cmp;
             });
 
-            lastRenderedRows = filtered;
+            lastRenderedRows = computedRows;
 
-            const rowsHtml = filtered.map(r => {
+            const rowsHtml = computedRows.map(r => {
                 let cells = "";
                 activeCols.forEach((col, idx) => {
                     const isFirstAvg = col.group === "avg" && (idx === 0 || activeCols[idx - 1].group !== "avg");
@@ -816,13 +602,20 @@
                         col.key === "name" ? "player-cell sticky-col" : "",
                         isFirstAvg ? "section-divider" : "",
                     ].filter(Boolean).join(" ");
+
                     let val = r[col.key];
                     if (val === null || val === undefined || val === "") {
                         val = "&mdash;";
+                    } else if (col.key === "name") {
+                        const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
+                        val = `<a href="./player.html?id=${encodeURIComponent(r.pid)}${compQ}">${AFL.escapeHtml(val)}</a>`;
                     } else if (col.type === "num") {
-                        val = Number(val).toFixed(col.decimals);
+                        const dec = (mode === "pct" && col.group === "avg" && col.key !== "gp")
+                            ? 0
+                            : (mode === "total" && !col.isRate && col.decimals > 0 ? 0 : col.decimals);
+                        val = Number(val).toFixed(dec);
                     } else {
-                        val = escapeHtml(val);
+                        val = AFL.escapeHtml(val);
                     }
                     cells += `<td class="${cls}">${val}</td>`;
                 });
@@ -830,59 +623,22 @@
             });
 
             els.tableBody.innerHTML = rowsHtml.join("");
-            const matchInfo = typeof lastMatchedRowCount === "number"
-                ? ` across ${lastMatchedRowCount.toLocaleString()} player-game logs`
-                : "";
-            els.statusText.textContent = `Showing ${filtered.length.toLocaleString()} players${matchInfo}.`;
-        }
-
-        function exportCsv() {
-            const activeCols = columns.filter(c => visibleCols.has(c.key));
-            const lines = [activeCols.map(c => `"${c.label}"`).join(",")];
-            for (const r of lastRenderedRows) {
-                const row = activeCols.map(c => {
-                    let v = r[c.key];
-                    if (v === null || v === undefined || v === "") return "";
-                    if (c.type === "num") return Number(v).toFixed(c.decimals);
-                    return `"${String(v).replace(/"/g, '""')}"`;
-                });
-                lines.push(row.join(","));
-            }
-            const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `afl_player_stats_${els.fromDate.value}_to_${els.toDate.value}.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
+            const matchInfo = typeof lastMatchedRowCount === "number" ? ` across ${lastMatchedRowCount.toLocaleString()} player-game logs` : "";
+            els.statusText.textContent = `Showing ${computedRows.length.toLocaleString()} players${matchInfo}.`;
         }
 
         async function boot() {
             try {
-                const metaRes = await fetch(`${DATA_BASE}/meta.json`, { cache: "no-store" });
-                meta = await metaRes.json();
-
-                if (meta.schema_version !== 2) {
-                    throw new Error(
-                        "JSON dataset is on an older schema. Run 'python afl/scripts/build_web_data.py' and push afl/data/web/."
-                    );
-                }
-
-                cacheTag = meta.built_at ? `?v=${encodeURIComponent(meta.built_at)}` : "";
-
-                const [statDetailsRes, playersRes] = await Promise.all([
-                    fetch(`${DATA_BASE}/StatDetails.json${cacheTag}`),
-                    fetch(`${DATA_BASE}/players.json${cacheTag}`),
-                ]);
-                columns = await statDetailsRes.json();
-                players = await playersRes.json();
+                const loaded = await AFL.loadCore();
+                meta = loaded.meta;
+                columns = loaded.columns;
+                players = loaded.players;
                 initControls();
                 await refreshTable();
             } catch (err) {
-                els.statusText.textContent = `Error loading AFL data: ${err.message}`;
+                els.statusText.textContent = `Error: ${err.message}`;
             }
         }
-
         boot();
     })();
     </script>
