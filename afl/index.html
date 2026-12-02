@@ -394,6 +394,8 @@
         let sortDir = "desc";
         let lastRenderedRows = [];
         let aggregatedPlayers = [];
+        let lastMatchedRowCount = null;
+        let cacheTag = "";
 
         const els = {
             fromDate: document.getElementById("fromDate"),
@@ -433,7 +435,7 @@
 
         async function loadSeason(year) {
             if (seasonCache.has(year)) return seasonCache.get(year);
-            const res = await fetch(`${DATA_BASE}/stats_${year}.json`);
+            const res = await fetch(`${DATA_BASE}/stats_${year}.json${cacheTag}`);
             if (!res.ok) throw new Error(`Failed to load stats_${year}.json`);
             const data = await res.json();
             seasonCache.set(year, data);
@@ -531,7 +533,6 @@
             });
             updateTeamCountLabel();
 
-            // Show ALL columns by default
             visibleCols = new Set(columns.map(c => c.key));
             columns.forEach(col => {
                 const lbl = document.createElement("label");
@@ -653,7 +654,7 @@
             const stage = els.stageSelect.value;
             const excludeZero = els.excludeZeroTog.checked;
 
-            const statFieldOffset = 6; // [p, d, t, v, h, f, ...stats]
+            const statFieldOffset = 6;
             const statKeys = meta.row_fields.slice(statFieldOffset);
             const togOffset = statFieldOffset + statKeys.indexOf("tog");
 
@@ -704,7 +705,6 @@
 
             aggregatedPlayers = [];
             for (const entry of aggMap.values()) {
-                // players[pIdx] = [id, name, pos, jumper, captain, dob, height, draft_yr, draft_type, draft_pick, debut_yr, recruited]
                 const p = players[entry.pIdx];
                 const rowObj = {
                     name: p[1],
@@ -727,10 +727,11 @@
                 aggregatedPlayers.push(rowObj);
             }
 
-            renderTable(matchedRowCount);
+            lastMatchedRowCount = matchedRowCount;
+            renderTable();
         }
 
-        function renderTable(matchedRowCount) {
+        function renderTable() {
             const search = els.playerSearch.value.trim().toLowerCase();
             const posFilter = els.posSelect.value;
             const minGp = Math.max(1, Number(els.minGames.value) || 1);
@@ -789,8 +790,12 @@
             filtered.sort((a, b) => {
                 const va = a[sortCol];
                 const vb = b[sortCol];
-                if (va === null || va === undefined || va === "") return 1;
-                if (vb === null || vb === undefined || vb === "") return -1;
+                const aEmpty = va === null || va === undefined || va === "";
+                const bEmpty = vb === null || vb === undefined || vb === "";
+                if (aEmpty && bEmpty) return 0;
+                if (aEmpty) return 1;
+                if (bEmpty) return -1;
+
                 let cmp = 0;
                 if (sortDef && sortDef.type === "str") {
                     cmp = String(va).localeCompare(String(vb));
@@ -825,7 +830,9 @@
             });
 
             els.tableBody.innerHTML = rowsHtml.join("");
-            const matchInfo = typeof matchedRowCount === "number" ? ` across ${matchedRowCount.toLocaleString()} player-game logs` : "";
+            const matchInfo = typeof lastMatchedRowCount === "number"
+                ? ` across ${lastMatchedRowCount.toLocaleString()} player-game logs`
+                : "";
             els.statusText.textContent = `Showing ${filtered.length.toLocaleString()} players${matchInfo}.`;
         }
 
@@ -852,18 +859,27 @@
 
         async function boot() {
             try {
-                const [statDetailsRes, metaRes, playersRes] = await Promise.all([
-                    fetch(`${DATA_BASE}/StatDetails.json`),
-                    fetch(`${DATA_BASE}/meta.json`),
-                    fetch(`${DATA_BASE}/players.json`),
+                const metaRes = await fetch(`${DATA_BASE}/meta.json`, { cache: "no-store" });
+                meta = await metaRes.json();
+
+                if (meta.schema_version !== 2) {
+                    throw new Error(
+                        "JSON dataset is on an older schema. Run 'python afl/scripts/build_web_data.py' and push afl/data/web/."
+                    );
+                }
+
+                cacheTag = meta.built_at ? `?v=${encodeURIComponent(meta.built_at)}` : "";
+
+                const [statDetailsRes, playersRes] = await Promise.all([
+                    fetch(`${DATA_BASE}/StatDetails.json${cacheTag}`),
+                    fetch(`${DATA_BASE}/players.json${cacheTag}`),
                 ]);
                 columns = await statDetailsRes.json();
-                meta = await metaRes.json();
                 players = await playersRes.json();
                 initControls();
                 await refreshTable();
             } catch (err) {
-                els.statusText.textContent = `Error loading AFL data: ${err.message}. Make sure you ran build_web_data.py and serve over HTTP.`;
+                els.statusText.textContent = `Error loading AFL data: ${err.message}`;
             }
         }
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import pandas as pd
+from datetime import datetime, timezone
 
 AFL_DIR = Path(__file__).resolve().parent.parent
 RAW_DIR = AFL_DIR / "data" / "raw"
@@ -224,6 +225,8 @@ def main() -> None:
         print(f"Wrote {out_file.name}: {len(rows):,} rows ({out_file.stat().st_size / 1024:.1f} KB)")
 
     meta = {
+        "schema_version": 2,
+        "built_at": datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
         "seasons": seasons,
         "default_season": max(seasons),
         "min_date": str(stats_df["match_date"].min()),
