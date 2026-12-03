@@ -99,8 +99,8 @@
 
         <!-- Dynamic Rules Builder -->
         <div class="filter-row" style="margin-top: 4px;">
-            <label style="font-weight: bold;">Stat Filter Rules:</label>
-            <button type="button" id="addRuleBtn">+ Add Stat / Age Rule</button>
+            <label style="font-weight: bold;">Filter Rules:</label>
+            <button type="button" id="addRuleBtn">+ Add Rule</button>
             <button type="button" id="clearRulesBtn">Clear All Rules</button>
         </div>
         <div id="rulesList" class="rules-container"></div>
@@ -190,6 +190,12 @@
         };
 
         function addRuleRow(key = "disp", op = "gte", val = "") {
+            // Remove the empty placeholder if present
+            const emptyNotice = els.rulesList.querySelector(".empty-rules-notice");
+            if (emptyNotice) {
+                emptyNotice.remove();
+            }
+
             const row = document.createElement("div");
             row.className = "rule-row";
 
@@ -213,14 +219,11 @@
 
             row.querySelector(".remove-rule-btn").addEventListener("click", () => {
                 row.remove();
-                if (els.rulesList.children.length === 0) {
-                    els.rulesList.innerHTML = '<span style="color:#777; font-size:12px;">No stat rules applied. (All games match)</span>';
+                if (els.rulesList.querySelectorAll(".rule-row").length === 0) {
+                    els.rulesList.innerHTML = '<span class="empty-rules-notice" style="color:#777; font-size:12px;">No stat rules applied. (All games match)</span>';
                 }
             });
 
-            if (els.rulesList.querySelector("span")) {
-                els.rulesList.innerHTML = "";
-            }
             els.rulesList.appendChild(row);
         }
 
@@ -527,7 +530,7 @@
                 // Rule buttons
                 els.addRuleBtn.addEventListener("click", () => addRuleRow("disp", "gte", ""));
                 els.clearRulesBtn.addEventListener("click", () => {
-                    els.rulesList.innerHTML = '<span style="color:#777; font-size:12px;">No stat rules applied. (All games match)</span>';
+                    els.rulesList.innerHTML = '<span class="empty-rules-notice" style="color:#777; font-size:12px;">No stat rules applied. (All games match)</span>';
                 });
 
                 // Default starting rules: Goals >= 5
