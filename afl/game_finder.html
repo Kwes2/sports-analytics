@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AFL Game Finder | Sports Reference Hub</title>
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+    <div id="aflHeader"></div>
+    <h1>AFL Single-Game Finder</h1>
+    <p class="subtitle">Search individual match performances across seasons by stat thresholds, team, opponent, venue, or result.</p>
+
+    <div class="filter-panel">
+        <div class="filter-row">
+            <div class="filter-group"><label for="fromYear">From Season:</label><select id="fromYear"></select></div>
+            <div class="filter-group"><label for="toYear">To Season:</label><select id="toYear"></select></div>
+            <div class="filter-group"><label for="teamSel">Team:</label><select id="teamSel"><option value="ALL">All Teams</option></select></div>
+            <div class="filter-group"><label for="oppSel">Opponent:</label><select id="oppSel"><option value="ALL">All Opponents</option></select></div>
+            <div class="filter-group"><label for="venueSel">Venue:</label><select id="venueSel"><option value="ALL">All Venues</option></select></div>
+            <div class="filter-group">
+                <label for="resSel">Result:</label>
+                <select id="resSel">
+                    <option value="all">All</option>
+                    <option value="win">Win</option>
+                    <option value="loss">Loss</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="filter-row" id="criteriaRow"></div>
+
+        <div class="filter-row">
+            <div class="filter-group"><label for="sortStat">Sort By:</label><select id="sortStat"></select></div>
+            <div class="filter-group">
+                <button type="button" id="runBtn">Find Games</button>
+                <button type="button" id="exportBtn">Export CSV</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <span id="statusText">Loading...</span>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead id="gfHead"></thead>
+            <tbody id="gfBody"></tbody>
+        </table>
+    </div>
+
+    <script src="./shared.js"></script>
+    <script>
+    (function () {
+        AFL.renderNav("game_finder");
+        let meta, columns, players, statCols = [], lastMatches = [];
+
+        function buildCriteriaUI() {
+            const cRow = document.getElementById("criteriaRow");
+            cRow.innerHTML = "";
+            const defaults = [
+                { key: "disp", op: "gte", val: "35" },
+                { key: "g",    op: "gte", val: "2" },
+                { key: "mg",   op: "gte", val: "" },
+            ];
+            defaults.forEach((def, idx) => {
+                const grp = document.createElement("div");
+                grp.className = "filter-group";
+                grp.innerHTML = `
+                    <label>Filter ${idx + 1}:</label>
+                    <select class="crit-stat">${statCols.map(c => `<option value="${c.key}" ${c.key === def.key ? "selected" : ""}>${AFL.escapeHtml(c.label)}</option>`).join("")}</select>
+                    <select class="crit-op">
+                        <option value="gte" ${def.op === "gte" ? "selected" : ""}>&ge;</option>
+                        <option value="lte" ${def.op === "lte" ? "selected" : ""}>&le;</option>
+                    </select>
+                    <input type="number" class="crit-val" value="${def.val}" placeholder="any" style="width:60px;">
+                `;
+                cRow.appendChild(grp);
+            });
+        }
+
+        async function runQuery(e) {
+            if (e && e.preventDefault) e.preventDefault();
+
+            const y1 = Number(document.getElementById("fromYear").value);
+            const y2 = Number(document.getElementById("toYear").value);
+            const startY = Math.min(y1, y2), endY = Math.max(y1, y2);
+            const years = meta.seasons.filter(y => y >= startY && y <= endY);
+
+            document.getElementById("statusText").textContent = `Scanning ${years.length} season(s)...`;
+
+            let statsArr, matchesArr;
+            try {
+                [statsArr, matchesArr] = await Promise.all([
+                    Promise.all(years.map(AFL.loadSeasonStats)),
+                    Promise.all(years.map(AFL.loadSeasonMatches)),
+                ]);
+            } catch (err) {
+                document.getElementById("statusText").textContent = `Error fetching data: ${err.message}`;
+                return;
+            }
+
+            const teamV = document.getElementById("teamSel").value;
+            const oppV = document.getElementById("oppSel").value;
+            const venueV = document.getElementById("venueSel").value;
+            const resV = document.getElementById("resSel").value;
+            const sortKey = document.getElementById("sortStat").value;
+
+            const criteria = [...document.querySelectorAll("#criteriaRow .filter-group")].map(g => ({
+                key: g.querySelector(".crit-stat").value,
+                op: g.querySelector(".crit-op").value,
+                val: g.querySelector(".crit-val").value.trim(),
+            })).filter(c => c.val !== "").map(c => ({ ...c, num: Number(c.val) }));
+
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const found = [];
+
+            for (let yi = 0; yi < years.length; yi++) {
+                const rows = statsArr[yi], matches = matchesArr[yi];
+                for (let i = 0; i < rows.length; i++) {
+                    const r = rows[i];
+                    if (teamV !== "ALL" && r[3] !== Number(teamV)) continue;
+                    if (oppV !== "ALL" && r[4] !== Number(oppV)) continue;
+                    if (venueV !== "ALL" && r[5] !== Number(venueV)) continue;
+                    if (resV === "win" && r[8] !== 1) continue;
+                    if (resV === "loss" && r[8] !== 0) continue;
+
+                    const vals = {};
+                    for (let s = 0; s < statKeys.length; s++) vals[statKeys[s]] = r[AFL.STAT_OFFSET + s];
+                    vals.pts = (vals.g !== null && vals.b !== null) ? vals.g * 6 + vals.b : null;
+                    vals.fk_diff = (vals.ff !== null && vals.fa !== null) ? vals.ff - vals.fa : null;
+                    vals.ineff_disp = (vals.disp !== null && vals.ed !== null) ? vals.disp - vals.ed : null;
+                    vals.uncont_mk = (vals.mk !== null && vals.cm !== null) ? vals.mk - vals.cm : null;
+                    vals.tga = (vals.g !== null && vals.sag > 0) ? (vals.g / vals.sag) * 100 : null;
+                    vals.tde = (vals.ed !== null && vals.disp > 0) ? (vals.ed / vals.disp) * 100 : null;
+                    vals.mg_per_disp = (vals.mg !== null && vals.disp > 0) ? (vals.mg / vals.disp) : null;
+
+                    let ok = true;
+                    for (const c of criteria) {
+                        const v = vals[c.key];
+                        if (v === null || v === undefined || (c.op === "gte" ? v < c.num : v > c.num)) { ok = false; break; }
+                    }
+                    if (!ok) continue;
+
+                    const m = matches[r[1]] || [];
+                    found.push({
+                        pid: players[r[0]][0],
+                        name: players[r[0]][1],
+                        date: r[2],
+                        round: m[3] || "",
+                        team: meta.teams[r[3]] || "",
+                        opp: meta.teams[r[4]] || "",
+                        venue: meta.venues[r[5]] || "",
+                        res: r[8] === 1 ? "W" : (r[8] === 0 ? "L" : (r[8] === 2 ? "D" : "—")),
+                        mar: r[9],
+                        vals,
+                    });
+                }
+            }
+
+            found.sort((a, b) => (b.vals[sortKey] ?? -1e9) - (a.vals[sortKey] ?? -1e9));
+            lastMatches = found;
+
+            // Columns to display in the result table
+            const showCols = statCols.slice(0, 16);
+            criteria.concat([{ key: sortKey }]).forEach(c => {
+                const def = statCols.find(s => s.key === c.key);
+                if (def && !showCols.some(s => s.key === def.key)) showCols.unshift(def);
+            });
+
+            document.getElementById("gfHead").innerHTML = `<tr class="col-row single-head">
+                <th class="left sticky-col">Player</th>
+                <th class="left">Date</th>
+                <th class="left">Round</th>
+                <th class="left">Team</th>
+                <th class="left">Opponent</th>
+                <th class="left">Result</th>
+                <th class="left">Venue</th>
+                ${showCols.map(c => `<th data-key="${c.key}" class="${c.key === sortKey ? "sorted" : ""}">${AFL.escapeHtml(c.label)}</th>`).join("")}
+            </tr>`;
+            AFL.bindTooltipEvents(document.getElementById("gfHead"), new Map(columns.map(c => [c.key, c])));
+
+            const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
+            const displayRows = found.slice(0, 250);
+            document.getElementById("gfBody").innerHTML = displayRows.map(x => `<tr>
+                <td class="left player-cell sticky-col"><a href="./player.html?id=${encodeURIComponent(x.pid)}${compQ}">${AFL.escapeHtml(x.name)}</a></td>
+                <td class="left">${x.date}</td>
+                <td class="left">${AFL.escapeHtml(x.round)}</td>
+                <td class="left">${AFL.escapeHtml(x.team)}</td>
+                <td class="left">${AFL.escapeHtml(x.opp)}</td>
+                <td class="left">${x.res}${x.mar !== null ? ` (${x.mar > 0 ? "+" + x.mar : x.mar})` : ""}</td>
+                <td class="left">${AFL.escapeHtml(x.venue)}</td>
+                ${showCols.map(c => {
+                    const v = x.vals[c.key];
+                    return `<td>${v === null || v === undefined ? "&mdash;" : Number(v).toFixed(c.derived || c.isRate ? c.decimals : 0)}</td>`;
+                }).join("")}
+            </tr>`).join("");
+
+            document.getElementById("statusText").textContent = `Found ${found.length.toLocaleString()} matching games (showing top ${displayRows.length}).`;
+        }
+
+        async function boot() {
+            try {
+                const core = await AFL.loadCore();
+                meta = core.meta; columns = core.columns; players = core.players;
+                statCols = columns.filter(c => c.group === "avg" && c.key !== "gp" && c.key !== "tog");
+
+                const fy = document.getElementById("fromYear"), ty = document.getElementById("toYear");
+                meta.seasons.forEach(y => {
+                    fy.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
+                    ty.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
+                });
+                meta.teams.forEach((t, i) => {
+                    document.getElementById("teamSel").add(new Option(t, i));
+                    document.getElementById("oppSel").add(new Option(t, i));
+                });
+                meta.venues.forEach((v, i) => document.getElementById("venueSel").add(new Option(v, i)));
+                statCols.forEach(c => document.getElementById("sortStat").add(new Option(c.label, c.key, c.key === "disp", c.key === "disp")));
+
+                buildCriteriaUI();
+                document.getElementById("runBtn").addEventListener("click", runQuery);
+                document.getElementById("exportBtn").addEventListener("click", () => {
+                    const headers = ["Player","Date","Round","Team","Opponent","Result","Margin","Venue",...statCols.map(c => c.label)];
+                    const rows = lastMatches.map(x => [x.name, x.date, x.round, x.team, x.opp, x.res, x.mar, x.venue, ...statCols.map(c => x.vals[c.key])]);
+                    AFL.downloadCsv(`afl_game_finder.csv`, headers, rows);
+                });
+                runQuery();
+            } catch (err) {
+                document.getElementById("statusText").textContent = `Error loading: ${err.message}`;
+            }
+        }
+        boot();
+    })();
+    </script>
+</body>
+</html>
