@@ -82,9 +82,14 @@ class WebsiteRequestHandler(SimpleHTTPRequestHandler):
         params = urllib.parse.parse_qs(parsed.query)
 
         # -------------------------------------------------------------
-        # 1. API: Custom Range Recalculation (Player Stats Table)
+        # GUARD: Allow static HTML/files for AFL, NFL, NHL, F1 to pass through
         # -------------------------------------------------------------
-        if "custom_range" in path:
+        is_html_request = path.endswith(".html") or path.endswith(".htm")
+
+        # -------------------------------------------------------------
+        # 1. API: Custom Range Recalculation (NBA Player Stats Table)
+        # -------------------------------------------------------------
+        if ("custom_range" in path) and not is_html_request and not path.startswith("/afl/"):
             start_date = params.get("start", [None])[0]
             end_date = params.get("end", [None])[0]
             season_years = [int(y) for y in params.get("season_year", []) if y.isdigit()]
@@ -108,9 +113,9 @@ class WebsiteRequestHandler(SimpleHTTPRequestHandler):
             return
 
         # -------------------------------------------------------------
-        # 2. API: Game Finder Single-Game Performance Search
+        # 2. API: NBA Game Finder (Only intercept API queries, NOT static .html pages or AFL)
         # -------------------------------------------------------------
-        elif "game_finder" in path:
+        elif ("game_finder" in path) and not is_html_request and not path.startswith("/afl/"):
             filters = {}
             for k in ["min_pts", "min_reb", "min_ast", "min_min", "season_year", "season_type"]:
                 if k in params and params[k][0].isdigit():
@@ -121,7 +126,7 @@ class WebsiteRequestHandler(SimpleHTTPRequestHandler):
                 filters["start_date"] = params["start"][0]
                 filters["end_date"] = params["end"][0]
 
-            print(f">> [API] Game Finder Query: {filters}")
+            print(f">> [API] NBA Game Finder Query: {filters}")
             try:
                 results = search_player_game_performances(filters=filters)
                 print(f">> [API Success] Found {len(results)} game records.")
@@ -136,7 +141,7 @@ class WebsiteRequestHandler(SimpleHTTPRequestHandler):
         # -------------------------------------------------------------
         # 3. API: Single Player Window Recalculation (Profile & Compare)
         # -------------------------------------------------------------
-        elif "player_window" in path:
+        elif ("player_window" in path) and not is_html_request and not path.startswith("/afl/"):
             player_id = params.get("id", [None])[0]
             start_date = params.get("start", [None])[0]
             end_date = params.get("end", [None])[0]
@@ -173,7 +178,6 @@ class WebsiteRequestHandler(SimpleHTTPRequestHandler):
                 if profile:
                     self._send_json_response(profile)
                 else:
-                    # Graceful fallback to static profile if database has no records for requested slice
                     cached_file = NBA_DIR / "data" / "players" / f"{player_id}.json"
                     if cached_file.exists():
                         with open(cached_file, "r", encoding="utf-8") as f:
@@ -184,7 +188,6 @@ class WebsiteRequestHandler(SimpleHTTPRequestHandler):
             except Exception as e:
                 print(f">> [API ERROR in player_window] {e}")
                 traceback.print_exc()
-                # Return static fallback rather than crashing with 500/502
                 cached_file = NBA_DIR / "data" / "players" / f"{player_id}.json"
                 if cached_file.exists():
                     with open(cached_file, "r", encoding="utf-8") as f:
@@ -220,9 +223,9 @@ class WebsiteRequestHandler(SimpleHTTPRequestHandler):
             return
 
         # -------------------------------------------------------------
-        # 4. Fallback Router for Static Data Files
+        # 4. Fallback Router for Static Data Files (NBA only, don't steal /afl/data/)
         # -------------------------------------------------------------
-        if path.startswith("/data/") or path.startswith("data/"):
+        if (path.startswith("/data/") or path.startswith("data/")) and not path.startswith("/afl/"):
             clean = path.replace("/data/", "").replace("data/", "")
             alt_nba_path = NBA_DIR / "data" / clean
             if alt_nba_path.exists():
@@ -233,8 +236,9 @@ class WebsiteRequestHandler(SimpleHTTPRequestHandler):
                     self.wfile.write(f.read())
                 return
 
+        # Default handler: serves static files from PROJECT_ROOT (index.html, afl/*, etc.)
         super().do_GET()
-
+        
     def _send_json_response(self, data, status=200):
         body = json.dumps(data).encode("utf-8")
         self.send_response(status)
