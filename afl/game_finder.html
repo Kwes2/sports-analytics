@@ -5,11 +5,44 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AFL Game Finder | Sports Reference Hub</title>
     <link rel="stylesheet" href="./styles.css">
+    <style>
+        .rules-container {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin: 6px 0;
+            padding: 8px 10px;
+            background: #eee;
+            border: 1px dashed #bbb;
+        }
+        .rule-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+        }
+        .rule-row select, .rule-row input {
+            font-size: 12px;
+            padding: 2px 4px;
+        }
+        .remove-rule-btn {
+            background: #fbeae5;
+            color: #b00;
+            border: 1px solid #d99;
+            padding: 1px 6px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .remove-rule-btn:hover { background: #f7d5cc; }
+        .draw-badge { color: #8a6d3b; font-weight: bold; }
+    </style>
 </head>
 <body>
     <div id="aflHeader"></div>
+
     <h1>AFL Single-Game Finder</h1>
-    <p class="subtitle">Search individual match performances across seasons by stat thresholds, team, opponent, venue, or result.</p>
+    <p class="subtitle">Search individual match performances across seasons by adding custom stat thresholds, opponent tiers, venue, or result.</p>
 
     <div class="filter-panel">
         <div class="filter-row">
@@ -21,22 +54,85 @@
             <div class="filter-group">
                 <label for="resSel">Result:</label>
                 <select id="resSel">
-                    <option value="all">All</option>
-                    <option value="win">Win</option>
-                    <option value="loss">Loss</option>
+                    <option value="all">All Results</option>
+                    <option value="win">Wins Only</option>
+                    <option value="loss">Losses Only</option>
+                    <option value="draw">Draws Only</option>
                 </select>
             </div>
         </div>
 
-        <div class="filter-row" id="criteriaRow"></div>
-
         <div class="filter-row">
-            <div class="filter-group"><label for="sortStat">Sort By:</label><select id="sortStat"></select></div>
             <div class="filter-group">
-                <button type="button" id="runBtn">Find Games</button>
-                <button type="button" id="exportBtn">Export CSV</button>
+                <label for="oppTierSelect">Opponent Tier:</label>
+                <select id="oppTierSelect">
+                    <option value="all">Any Opponent</option>
+                    <option value="top4">vs Top 4 Sides</option>
+                    <option value="top6">vs Top 6 Sides</option>
+                    <option value="top8">vs Top 8 Sides</option>
+                    <option value="bot8">vs Bottom 8 Sides</option>
+                    <option value="bot6">vs Bottom 6 Sides</option>
+                    <option value="bot4">vs Bottom 4 Sides</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="rankMethodSelect">Tier Method:</label>
+                <select id="rankMethodSelect">
+                    <option value="r20">Rolling Last 20 (H&amp;A)</option>
+                    <option value="std">At Time of Match (Ladder)</option>
+                    <option value="eos">End-of-Season Ladder</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="playerSearch">Player Name:</label>
+                <input type="text" id="playerSearch" placeholder="Search player (e.g. Nick)..." style="width: 170px;">
             </div>
         </div>
+
+        <!-- Dynamic Rules Builder -->
+        <div class="filter-row" style="margin-top: 4px;">
+            <label style="font-weight: bold;">Stat Filter Rules:</label>
+            <button type="button" id="addRuleBtn">+ Add Stat Rule</button>
+            <button type="button" id="clearRulesBtn">Clear All Rules</button>
+        </div>
+        <div id="rulesList" class="rules-container"></div>
+
+        <div class="filter-row">
+            <div class="filter-group">
+                <label for="sortStat">Sort By:</label>
+                <select id="sortStat"></select>
+                <select id="sortDir">
+                    <option value="desc">Highest First (&darr;)</option>
+                    <option value="asc">Lowest First (&uarr;)</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="maxRows">Max Results:</label>
+                <select id="maxRows">
+                    <option value="100">100</option>
+                    <option value="250" selected>250</option>
+                    <option value="500">500</option>
+                    <option value="1000">1000</option>
+                </select>
+            </div>
+            <button type="button" id="runBtn" style="font-weight: bold; background: #333; color: #fff;">Find Games</button>
+            <button type="button" id="exportBtn">Export CSV</button>
+        </div>
+
+        <!-- Column Visibility Toggles -->
+        <details>
+            <summary>Show / Hide Columns (<span id="colCountLabel">All</span>)</summary>
+            <div class="mini-actions">
+                <button type="button" class="col-preset active" data-colset="all">All Columns</button>
+                <button type="button" class="col-preset" data-colset="active">Active Filtered Stats</button>
+                <button type="button" class="col-preset" data-colset="overview">Overview</button>
+                <button type="button" class="col-preset" data-colset="midfield">Midfield &amp; Clearances</button>
+                <button type="button" class="col-preset" data-colset="forward">Forward &amp; Scoring</button>
+                <button type="button" class="col-preset" data-colset="defence">Defence &amp; 1-on-1s</button>
+                <button type="button" class="col-preset" data-colset="ruck">Ruck</button>
+            </div>
+            <div class="checkbox-grid" id="columnCheckboxes"></div>
+        </details>
     </div>
 
     <div class="status-bar">
@@ -54,41 +150,108 @@
     <script>
     (function () {
         AFL.renderNav("game_finder");
-        let meta, columns, players, statCols = [], lastMatches = [];
 
-        function buildCriteriaUI() {
-            const cRow = document.getElementById("criteriaRow");
-            cRow.innerHTML = "";
-            const defaults = [
-                { key: "disp", op: "gte", val: "35" },
-                { key: "g",    op: "gte", val: "2" },
-                { key: "mg",   op: "gte", val: "" },
-            ];
-            defaults.forEach((def, idx) => {
-                const grp = document.createElement("div");
-                grp.className = "filter-group";
-                grp.innerHTML = `
-                    <label>Filter ${idx + 1}:</label>
-                    <select class="crit-stat">${statCols.map(c => `<option value="${c.key}" ${c.key === def.key ? "selected" : ""}>${AFL.escapeHtml(c.label)}</option>`).join("")}</select>
-                    <select class="crit-op">
-                        <option value="gte" ${def.op === "gte" ? "selected" : ""}>&ge;</option>
-                        <option value="lte" ${def.op === "lte" ? "selected" : ""}>&le;</option>
-                    </select>
-                    <input type="number" class="crit-val" value="${def.val}" placeholder="any" style="width:60px;">
-                `;
-                cRow.appendChild(grp);
+        let meta = null, columns = [], players = [];
+        let statCols = [];
+        let visibleCols = new Set();
+        let lastMatches = [];
+
+        const COL_PRESETS = {
+            overview: new Set(["disp","k","hb","mk","g","b","pts","tk","cl","mg","si","int","tde","af","rat"]),
+            midfield: new Set(["disp","k","hb","cp","up","cpr","ed","tde","cc","sc","cl","cba","gbg","tk","pa","mg","rat"]),
+            forward:  new Set(["disp","g","b","pts","sag","tga","ga","si","sl","i50","mi50","mol","f50gbg","o1o1","o1o1_w","o1o1_wp","ti50","rat"]),
+            defence:  new Set(["disp","k","tde","r50","int","im","one_pct","sp","d1o1","d1o1_l","d1o1_lp","dhpa","ki","kipo","clg","to","rat"]),
+            ruck:     new Set(["disp","cp","ho","rc","hta","hwp","htar","cc","sc","cl","cba","cm","g","tk","af","rat"]),
+        };
+
+        const els = {
+            fromYear: document.getElementById("fromYear"),
+            toYear: document.getElementById("toYear"),
+            teamSel: document.getElementById("teamSel"),
+            oppSel: document.getElementById("oppSel"),
+            venueSel: document.getElementById("venueSel"),
+            resSel: document.getElementById("resSel"),
+            oppTierSelect: document.getElementById("oppTierSelect"),
+            rankMethodSelect: document.getElementById("rankMethodSelect"),
+            playerSearch: document.getElementById("playerSearch"),
+            rulesList: document.getElementById("rulesList"),
+            sortStat: document.getElementById("sortStat"),
+            sortDir: document.getElementById("sortDir"),
+            maxRows: document.getElementById("maxRows"),
+            runBtn: document.getElementById("runBtn"),
+            exportBtn: document.getElementById("exportBtn"),
+            addRuleBtn: document.getElementById("addRuleBtn"),
+            clearRulesBtn: document.getElementById("clearRulesBtn"),
+            columnCheckboxes: document.getElementById("columnCheckboxes"),
+            colCountLabel: document.getElementById("colCountLabel"),
+            statusText: document.getElementById("statusText"),
+            gfHead: document.getElementById("gfHead"),
+            gfBody: document.getElementById("gfBody"),
+        };
+
+        function addRuleRow(key = "disp", op = "gte", val = "") {
+            const row = document.createElement("div");
+            row.className = "rule-row";
+
+            const optionsHtml = statCols.map(c =>
+                `<option value="${c.key}" ${c.key === key ? "selected" : ""}>${AFL.escapeHtml(c.label)}</option>`
+            ).join("");
+
+            row.innerHTML = `
+                <span>Stat:</span>
+                <select class="rule-stat">${optionsHtml}</select>
+                <select class="rule-op">
+                    <option value="gte" ${op === "gte" ? "selected" : ""}>&ge; (at least)</option>
+                    <option value="gt"  ${op === "gt"  ? "selected" : ""}>&gt; (greater than)</option>
+                    <option value="lte" ${op === "lte" ? "selected" : ""}>&le; (at most)</option>
+                    <option value="lt"  ${op === "lt"  ? "selected" : ""}>&lt; (less than)</option>
+                    <option value="eq"  ${op === "eq"  ? "selected" : ""}>= (exactly)</option>
+                </select>
+                <input type="number" class="rule-val" value="${val}" placeholder="Value..." style="width: 75px;" step="any">
+                <button type="button" class="remove-rule-btn" title="Remove rule">&times;</button>
+            `;
+
+            row.querySelector(".remove-rule-btn").addEventListener("click", () => {
+                row.remove();
+                if (els.rulesList.children.length === 0) {
+                    els.rulesList.innerHTML = '<span style="color:#777; font-size:12px;">No stat rules applied. (All games match)</span>';
+                }
             });
+
+            // If empty placeholder exists, clear it
+            if (els.rulesList.querySelector("span")) {
+                els.rulesList.innerHTML = "";
+            }
+            els.rulesList.appendChild(row);
+        }
+
+        function extractStatValue(r, idxMap, statKey) {
+            const get = k => (idxMap[k] !== undefined) ? r[AFL.STAT_OFFSET + idxMap[k]] : null;
+            if (statKey === "pts") { const g = get("g"), b = get("b"); return (g !== null && b !== null) ? g * 6 + b : null; }
+            if (statKey === "fk_diff") { const ff = get("ff"), fa = get("fa"); return (ff !== null && fa !== null) ? ff - fa : null; }
+            if (statKey === "ineff_disp") { const d = get("disp"), ed = get("ed"); return (d !== null && ed !== null) ? d - ed : null; }
+            if (statKey === "uncont_mk") { const mk = get("mk"), cm = get("cm"); return (mk !== null && cm !== null) ? mk - cm : null; }
+            if (statKey === "tga") { const g = get("g"), sag = get("sag"); return (g !== null && sag > 0) ? (g / sag) * 100 : null; }
+            if (statKey === "tde") { const ed = get("ed"), d = get("disp"); return (ed !== null && d > 0) ? (ed / d) * 100 : null; }
+            if (statKey === "mg_per_disp") { const mg = get("mg"), d = get("disp"); return (mg !== null && d > 0) ? mg / d : null; }
+            return get(statKey);
+        }
+
+        function updateColCountLabel() {
+            els.colCountLabel.textContent = visibleCols.size === statCols.length
+                ? `All ${statCols.length}`
+                : `${visibleCols.size} / ${statCols.length}`;
         }
 
         async function runQuery(e) {
             if (e && e.preventDefault) e.preventDefault();
 
-            const y1 = Number(document.getElementById("fromYear").value);
-            const y2 = Number(document.getElementById("toYear").value);
+            const y1 = Number(els.fromYear.value);
+            const y2 = Number(els.toYear.value);
             const startY = Math.min(y1, y2), endY = Math.max(y1, y2);
             const years = meta.seasons.filter(y => y >= startY && y <= endY);
 
-            document.getElementById("statusText").textContent = `Scanning ${years.length} season(s)...`;
+            els.statusText.textContent = `Scanning ${years.length} season(s)...`;
 
             let statsArr, matchesArr;
             try {
@@ -97,28 +260,42 @@
                     Promise.all(years.map(AFL.loadSeasonMatches)),
                 ]);
             } catch (err) {
-                document.getElementById("statusText").textContent = `Error fetching data: ${err.message}`;
+                els.statusText.textContent = `Error fetching data: ${err.message}`;
                 return;
             }
 
-            const teamV = document.getElementById("teamSel").value;
-            const oppV = document.getElementById("oppSel").value;
-            const venueV = document.getElementById("venueSel").value;
-            const resV = document.getElementById("resSel").value;
-            const sortKey = document.getElementById("sortStat").value;
+            const teamV = els.teamSel.value;
+            const oppV = els.oppSel.value;
+            const venueV = els.venueSel.value;
+            const resV = els.resSel.value;
+            const oppTier = els.oppTierSelect.value;
+            const rankMethod = els.rankMethodSelect.value;
+            const sortKey = els.sortStat.value;
+            const isDesc = els.sortDir.value === "desc";
+            const maxRows = Number(els.maxRows.value);
+            const search = els.playerSearch.value.trim().toLowerCase();
 
-            const criteria = [...document.querySelectorAll("#criteriaRow .filter-group")].map(g => ({
-                key: g.querySelector(".crit-stat").value,
-                op: g.querySelector(".crit-op").value,
-                val: g.querySelector(".crit-val").value.trim(),
-            })).filter(c => c.val !== "").map(c => ({ ...c, num: Number(c.val) }));
+            // Collect dynamic rules
+            const ruleRows = els.rulesList.querySelectorAll(".rule-row");
+            const criteria = [];
+            ruleRows.forEach(row => {
+                const stat = row.querySelector(".rule-stat").value;
+                const op = row.querySelector(".rule-op").value;
+                const valStr = row.querySelector(".rule-val").value.trim();
+                if (valStr !== "") {
+                    criteria.push({ stat, op, num: Number(valStr) });
+                }
+            });
 
             const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
             const found = [];
 
             for (let yi = 0; yi < years.length; yi++) {
+                const yr = years[yi];
                 const rows = statsArr[yi], matches = matchesArr[yi];
+                const nTeams = (meta.season_team_counts && meta.season_team_counts[String(yr)]) || meta.teams.length;
+
                 for (let i = 0; i < rows.length; i++) {
                     const r = rows[i];
                     if (teamV !== "ALL" && r[3] !== Number(teamV)) continue;
@@ -126,79 +303,125 @@
                     if (venueV !== "ALL" && r[5] !== Number(venueV)) continue;
                     if (resV === "win" && r[8] !== 1) continue;
                     if (resV === "loss" && r[8] !== 0) continue;
+                    if (resV === "draw" && r[8] !== 2) continue;
 
+                    if (oppTier !== "all") {
+                        const oppRank = AFL.getOppRank(r, rankMethod);
+                        if (!AFL.matchesTier(oppRank, nTeams, oppTier)) continue;
+                    }
+
+                    const p = players[r[0]];
+                    if (search && !p[1].toLowerCase().includes(search)) continue;
+
+                    // Extract all stats for this row
                     const vals = {};
-                    for (let s = 0; s < statKeys.length; s++) vals[statKeys[s]] = r[AFL.STAT_OFFSET + s];
-                    vals.pts = (vals.g !== null && vals.b !== null) ? vals.g * 6 + vals.b : null;
-                    vals.fk_diff = (vals.ff !== null && vals.fa !== null) ? vals.ff - vals.fa : null;
-                    vals.ineff_disp = (vals.disp !== null && vals.ed !== null) ? vals.disp - vals.ed : null;
-                    vals.uncont_mk = (vals.mk !== null && vals.cm !== null) ? vals.mk - vals.cm : null;
-                    vals.tga = (vals.g !== null && vals.sag > 0) ? (vals.g / vals.sag) * 100 : null;
-                    vals.tde = (vals.ed !== null && vals.disp > 0) ? (vals.ed / vals.disp) * 100 : null;
-                    vals.mg_per_disp = (vals.mg !== null && vals.disp > 0) ? (vals.mg / vals.disp) : null;
+                    for (const c of statCols) {
+                        vals[c.key] = extractStatValue(r, idxMap, c.key);
+                    }
 
+                    // Test against all user criteria
                     let ok = true;
-                    for (const c of criteria) {
-                        const v = vals[c.key];
-                        if (v === null || v === undefined || (c.op === "gte" ? v < c.num : v > c.num)) { ok = false; break; }
+                    for (const crit of criteria) {
+                        const v = vals[crit.stat];
+                        if (v === null || v === undefined) { ok = false; break; }
+                        if (crit.op === "gte" && !(v >= crit.num)) { ok = false; break; }
+                        if (crit.op === "gt"  && !(v >  crit.num)) { ok = false; break; }
+                        if (crit.op === "lte" && !(v <= crit.num)) { ok = false; break; }
+                        if (crit.op === "lt"  && !(v <  crit.num)) { ok = false; break; }
+                        if (crit.op === "eq"  && !(Math.abs(v - crit.num) < 0.001)) { ok = false; break; }
                     }
                     if (!ok) continue;
 
                     const m = matches[r[1]] || [];
                     found.push({
-                        pid: players[r[0]][0],
-                        name: players[r[0]][1],
+                        pid: p[0],
+                        name: p[1],
                         date: r[2],
                         round: m[3] || "",
                         team: meta.teams[r[3]] || "",
                         opp: meta.teams[r[4]] || "",
                         venue: meta.venues[r[5]] || "",
-                        res: r[8] === 1 ? "W" : (r[8] === 0 ? "L" : (r[8] === 2 ? "D" : "—")),
+                        resCode: r[8],
                         mar: r[9],
                         vals,
                     });
                 }
             }
 
-            found.sort((a, b) => (b.vals[sortKey] ?? -1e9) - (a.vals[sortKey] ?? -1e9));
+            // Sort results
+            found.sort((a, b) => {
+                const va = a.vals[sortKey] ?? -1e9;
+                const vb = b.vals[sortKey] ?? -1e9;
+                return isDesc ? (vb - va) : (va - vb);
+            });
             lastMatches = found;
 
-            // Columns to display in the result table
-            const showCols = statCols.slice(0, 16);
-            criteria.concat([{ key: sortKey }]).forEach(c => {
-                const def = statCols.find(s => s.key === c.key);
-                if (def && !showCols.some(s => s.key === def.key)) showCols.unshift(def);
-            });
+            renderTable(found.slice(0, maxRows), criteria, sortKey, isDesc);
+            els.statusText.textContent = `Found ${found.length.toLocaleString()} matching game(s) (showing ${Math.min(found.length, maxRows)}).`;
+        }
 
-            document.getElementById("gfHead").innerHTML = `<tr class="col-row single-head">
+        function renderTable(displayRows, criteria, sortKey, isDesc) {
+            // Columns to display: all columns that user checked in visibleCols
+            const activeCols = statCols.filter(c => visibleCols.has(c.key));
+
+            let headHtml = `<tr class="col-row single-head">
                 <th class="left sticky-col">Player</th>
                 <th class="left">Date</th>
                 <th class="left">Round</th>
                 <th class="left">Team</th>
                 <th class="left">Opponent</th>
                 <th class="left">Result</th>
-                <th class="left">Venue</th>
-                ${showCols.map(c => `<th data-key="${c.key}" class="${c.key === sortKey ? "sorted" : ""}">${AFL.escapeHtml(c.label)}</th>`).join("")}
-            </tr>`;
-            AFL.bindTooltipEvents(document.getElementById("gfHead"), new Map(columns.map(c => [c.key, c])));
+                <th class="left">Venue</th>`;
+
+            activeCols.forEach(c => {
+                const isSort = c.key === sortKey;
+                const arrow = isSort ? (isDesc ? " &#9660;" : " &#9650;") : "";
+                headHtml += `<th data-key="${c.key}" class="${isSort ? "sorted" : ""}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            });
+            headHtml += "</tr>";
+            els.gfHead.innerHTML = headHtml;
+
+            AFL.bindTooltipEvents(els.gfHead, new Map(columns.map(c => [c.key, c])));
+
+            // Click header to re-sort
+            els.gfHead.querySelectorAll("th[data-key]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const key = th.dataset.key;
+                    if (els.sortStat.value === key) {
+                        els.sortDir.value = els.sortDir.value === "desc" ? "asc" : "desc";
+                    } else {
+                        els.sortStat.value = key;
+                        els.sortDir.value = "desc";
+                    }
+                    runQuery();
+                });
+            });
 
             const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
-            const displayRows = found.slice(0, 250);
-            document.getElementById("gfBody").innerHTML = displayRows.map(x => `<tr>
-                <td class="left player-cell sticky-col"><a href="./player.html?id=${encodeURIComponent(x.pid)}${compQ}">${AFL.escapeHtml(x.name)}</a></td>
-                <td class="left">${x.date}</td>
-                <td class="left">${AFL.escapeHtml(x.round)}</td>
-                <td class="left">${AFL.escapeHtml(x.team)}</td>
-                <td class="left">${AFL.escapeHtml(x.opp)}</td>
-                <td class="left">${x.res}${x.mar !== null ? ` (${x.mar > 0 ? "+" + x.mar : x.mar})` : ""}</td>
-                <td class="left">${AFL.escapeHtml(x.venue)}</td>
-                ${showCols.map(c => {
-                    const v = x.vals[c.key];
-                    return `<td>${v === null || v === undefined ? "&mdash;" : Number(v).toFixed(c.derived || c.isRate ? c.decimals : 0)}</td>`;
-                }).join("")}
-            </tr>`).join("");
+            els.gfBody.innerHTML = displayRows.map(x => {
+                let resHtml = "&mdash;";
+                if (x.resCode === 1) resHtml = `<span class="win-badge">W</span> (+${x.mar})`;
+                else if (x.resCode === 0) resHtml = `<span class="loss-badge">L</span> (${x.mar})`;
+                else if (x.resCode === 2) resHtml = `<span class="draw-badge">D</span> (0)`;
 
-            document.getElementById("statusText").textContent = `Found ${found.length.toLocaleString()} matching games (showing top ${displayRows.length}).`;
+                const cells = activeCols.map(c => {
+                    const v = x.vals[c.key];
+                    if (v === null || v === undefined) return "<td>&mdash;</td>";
+                    const dec = (c.derived || c.isRate) ? c.decimals : 0;
+                    return `<td>${Number(v).toFixed(dec)}</td>`;
+                }).join("");
+
+                return `<tr>
+                    <td class="left player-cell sticky-col"><a href="./player.html?id=${encodeURIComponent(x.pid)}${compQ}">${AFL.escapeHtml(x.name)}</a></td>
+                    <td class="left">${x.date}</td>
+                    <td class="left">${AFL.escapeHtml(x.round)}</td>
+                    <td class="left">${AFL.escapeHtml(x.team)}</td>
+                    <td class="left">${AFL.escapeHtml(x.opp)}</td>
+                    <td class="left">${resHtml}</td>
+                    <td class="left">${AFL.escapeHtml(x.venue)}</td>
+                    ${cells}
+                </tr>`;
+            }).join("");
         }
 
         async function boot() {
@@ -207,30 +430,100 @@
                 meta = core.meta; columns = core.columns; players = core.players;
                 statCols = columns.filter(c => c.group === "avg" && c.key !== "gp" && c.key !== "tog");
 
-                const fy = document.getElementById("fromYear"), ty = document.getElementById("toYear");
+                // Populate Seasons
                 meta.seasons.forEach(y => {
-                    fy.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
-                    ty.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
+                    els.fromYear.add(new Option(y, y, y === 2012, y === 2012));
+                    els.toYear.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
                 });
+                // Populate Teams / Opponents / Venues
                 meta.teams.forEach((t, i) => {
-                    document.getElementById("teamSel").add(new Option(t, i));
-                    document.getElementById("oppSel").add(new Option(t, i));
+                    els.teamSel.add(new Option(t, i));
+                    els.oppSel.add(new Option(t, i));
                 });
-                meta.venues.forEach((v, i) => document.getElementById("venueSel").add(new Option(v, i)));
-                statCols.forEach(c => document.getElementById("sortStat").add(new Option(c.label, c.key, c.key === "disp", c.key === "disp")));
+                meta.venues.forEach((v, i) => els.venueSel.add(new Option(v, i)));
 
-                buildCriteriaUI();
-                document.getElementById("runBtn").addEventListener("click", runQuery);
-                document.getElementById("exportBtn").addEventListener("click", () => {
-                    const headers = ["Player","Date","Round","Team","Opponent","Result","Margin","Venue",...statCols.map(c => c.label)];
-                    const rows = lastMatches.map(x => [x.name, x.date, x.round, x.team, x.opp, x.res, x.mar, x.venue, ...statCols.map(c => x.vals[c.key])]);
-                    AFL.downloadCsv(`afl_game_finder.csv`, headers, rows);
+                // Populate Sort Select
+                statCols.forEach(c => {
+                    els.sortStat.add(new Option(c.label, c.key, c.key === "disp", c.key === "disp"));
                 });
+
+                // Populate Column Visibility Checkboxes (Default: all columns on)
+                visibleCols = new Set(statCols.map(c => c.key));
+                statCols.forEach(col => {
+                    const lbl = document.createElement("label");
+                    const cb = document.createElement("input");
+                    cb.type = "checkbox";
+                    cb.checked = true;
+                    cb.dataset.colKey = col.key;
+                    cb.addEventListener("change", () => {
+                        if (cb.checked) visibleCols.add(col.key);
+                        else visibleCols.delete(col.key);
+                        updateColCountLabel();
+                    });
+                    lbl.appendChild(cb);
+                    lbl.appendChild(document.createTextNode(col.label));
+                    els.columnCheckboxes.appendChild(lbl);
+                });
+                updateColCountLabel();
+
+                // Presets
+                document.querySelectorAll(".col-preset").forEach(btn => {
+                    btn.addEventListener("click", () => {
+                        document.querySelectorAll(".col-preset").forEach(b => b.classList.remove("active"));
+                        btn.classList.add("active");
+                        const setKey = btn.dataset.colset;
+
+                        if (setKey === "all") {
+                            visibleCols = new Set(statCols.map(c => c.key));
+                        } else if (setKey === "active") {
+                            // Only show stats that are in the rules + sortStat
+                            const activeKeys = new Set([els.sortStat.value]);
+                            els.rulesList.querySelectorAll(".rule-stat").forEach(s => activeKeys.add(s.value));
+                            visibleCols = activeKeys;
+                        } else if (COL_PRESETS[setKey]) {
+                            visibleCols = new Set(COL_PRESETS[setKey]);
+                        }
+
+                        els.columnCheckboxes.querySelectorAll("input").forEach(cb => {
+                            cb.checked = visibleCols.has(cb.dataset.colKey);
+                        });
+                        updateColCountLabel();
+                        if (lastMatches.length > 0) {
+                            runQuery();
+                        }
+                    });
+                });
+
+                // Rule actions
+                els.addRuleBtn.addEventListener("click", () => addRuleRow("disp", "gte", ""));
+                els.clearRulesBtn.addEventListener("click", () => {
+                    els.rulesList.innerHTML = '<span style="color:#777; font-size:12px;">No stat rules applied. (All games match)</span>';
+                });
+
+                // Default starting rules: Disposals >= 40, Goals >= 3
+                addRuleRow("disp", "gte", "40");
+                addRuleRow("g",    "gte", "3");
+
+                // Search & export
+                els.runBtn.addEventListener("click", runQuery);
+                els.exportBtn.addEventListener("click", () => {
+                    const activeCols = statCols.filter(c => visibleCols.has(c.key));
+                    const headers = ["Player", "Date", "Round", "Team", "Opponent", "Result", "Margin", "Venue", ...activeCols.map(c => c.label)];
+                    const rows = lastMatches.map(x => [
+                        x.name, x.date, x.round, x.team, x.opp,
+                        x.resCode === 1 ? "W" : (x.resCode === 0 ? "L" : "D"),
+                        x.mar, x.venue,
+                        ...activeCols.map(c => x.vals[c.key])
+                    ]);
+                    AFL.downloadCsv("afl_game_finder.csv", headers, rows);
+                });
+
                 runQuery();
             } catch (err) {
-                document.getElementById("statusText").textContent = `Error loading: ${err.message}`;
+                els.statusText.textContent = `Error loading: ${err.message}`;
             }
         }
+
         boot();
     })();
     </script>
