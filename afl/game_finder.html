@@ -27,15 +27,22 @@
                 </select>
             </div>
         </div>
+
         <div class="filter-row" id="criteriaRow"></div>
+
         <div class="filter-row">
             <div class="filter-group"><label for="sortStat">Sort By:</label><select id="sortStat"></select></div>
-            <button type="button" id="runBtn">Find Games</button>
-            <button type="button" id="exportBtn">Export CSV</button>
+            <div class="filter-group">
+                <button type="button" id="runBtn">Find Games</button>
+                <button type="button" id="exportBtn">Export CSV</button>
+            </div>
         </div>
     </div>
 
-    <div class="status-bar"><span id="statusText">Loading...</span></div>
+    <div class="status-bar">
+        <span id="statusText">Loading...</span>
+    </div>
+
     <div class="table-wrap">
         <table>
             <thead id="gfHead"></thead>
@@ -51,6 +58,7 @@
 
         function buildCriteriaUI() {
             const cRow = document.getElementById("criteriaRow");
+            cRow.innerHTML = "";
             const defaults = [
                 { key: "disp", op: "gte", val: "35" },
                 { key: "g",    op: "gte", val: "2" },
@@ -72,17 +80,26 @@
             });
         }
 
-        async function runQuery() {
+        async function runQuery(e) {
+            if (e && e.preventDefault) e.preventDefault();
+
             const y1 = Number(document.getElementById("fromYear").value);
             const y2 = Number(document.getElementById("toYear").value);
             const startY = Math.min(y1, y2), endY = Math.max(y1, y2);
             const years = meta.seasons.filter(y => y >= startY && y <= endY);
 
             document.getElementById("statusText").textContent = `Scanning ${years.length} season(s)...`;
-            const [statsArr, matchesArr] = await Promise.all([
-                Promise.all(years.map(AFL.loadSeasonStats)),
-                Promise.all(years.map(AFL.loadSeasonMatches)),
-            ]);
+
+            let statsArr, matchesArr;
+            try {
+                [statsArr, matchesArr] = await Promise.all([
+                    Promise.all(years.map(AFL.loadSeasonStats)),
+                    Promise.all(years.map(AFL.loadSeasonMatches)),
+                ]);
+            } catch (err) {
+                document.getElementById("statusText").textContent = `Error fetching data: ${err.message}`;
+                return;
+            }
 
             const teamV = document.getElementById("teamSel").value;
             const oppV = document.getElementById("oppSel").value;
@@ -146,7 +163,8 @@
             found.sort((a, b) => (b.vals[sortKey] ?? -1e9) - (a.vals[sortKey] ?? -1e9));
             lastMatches = found;
 
-            const showCols = statCols.slice(0, 20); // Show key columns + active filter/sort columns
+            // Columns to display in the result table
+            const showCols = statCols.slice(0, 16);
             criteria.concat([{ key: sortKey }]).forEach(c => {
                 const def = statCols.find(s => s.key === c.key);
                 if (def && !showCols.some(s => s.key === def.key)) showCols.unshift(def);
@@ -184,30 +202,34 @@
         }
 
         async function boot() {
-            const core = await AFL.loadCore();
-            meta = core.meta; columns = core.columns; players = core.players;
-            statCols = columns.filter(c => c.group === "avg" && c.key !== "gp");
+            try {
+                const core = await AFL.loadCore();
+                meta = core.meta; columns = core.columns; players = core.players;
+                statCols = columns.filter(c => c.group === "avg" && c.key !== "gp" && c.key !== "tog");
 
-            const fy = document.getElementById("fromYear"), ty = document.getElementById("toYear");
-            meta.seasons.forEach(y => {
-                fy.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
-                ty.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
-            });
-            meta.teams.forEach((t, i) => {
-                document.getElementById("teamSel").add(new Option(t, i));
-                document.getElementById("oppSel").add(new Option(t, i));
-            });
-            meta.venues.forEach((v, i) => document.getElementById("venueSel").add(new Option(v, i)));
-            statCols.forEach(c => document.getElementById("sortStat").add(new Option(c.label, c.key, c.key === "disp", c.key === "disp")));
+                const fy = document.getElementById("fromYear"), ty = document.getElementById("toYear");
+                meta.seasons.forEach(y => {
+                    fy.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
+                    ty.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
+                });
+                meta.teams.forEach((t, i) => {
+                    document.getElementById("teamSel").add(new Option(t, i));
+                    document.getElementById("oppSel").add(new Option(t, i));
+                });
+                meta.venues.forEach((v, i) => document.getElementById("venueSel").add(new Option(v, i)));
+                statCols.forEach(c => document.getElementById("sortStat").add(new Option(c.label, c.key, c.key === "disp", c.key === "disp")));
 
-            buildCriteriaUI();
-            document.getElementById("runBtn").addEventListener("click", runQuery);
-            document.getElementById("exportBtn").addEventListener("click", () => {
-                const headers = ["Player","Date","Round","Team","Opponent","Result","Margin","Venue",...statCols.map(c => c.label)];
-                const rows = lastMatches.map(x => [x.name, x.date, x.round, x.team, x.opp, x.res, x.mar, x.venue, ...statCols.map(c => x.vals[c.key])]);
-                AFL.downloadCsv(`afl_game_finder.csv`, headers, rows);
-            });
-            runQuery();
+                buildCriteriaUI();
+                document.getElementById("runBtn").addEventListener("click", runQuery);
+                document.getElementById("exportBtn").addEventListener("click", () => {
+                    const headers = ["Player","Date","Round","Team","Opponent","Result","Margin","Venue",...statCols.map(c => c.label)];
+                    const rows = lastMatches.map(x => [x.name, x.date, x.round, x.team, x.opp, x.res, x.mar, x.venue, ...statCols.map(c => x.vals[c.key])]);
+                    AFL.downloadCsv(`afl_game_finder.csv`, headers, rows);
+                });
+                runQuery();
+            } catch (err) {
+                document.getElementById("statusText").textContent = `Error loading: ${err.message}`;
+            }
         }
         boot();
     })();
