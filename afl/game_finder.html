@@ -42,7 +42,7 @@
     <div id="aflHeader"></div>
 
     <h1>AFL Single-Game Finder</h1>
-    <p class="subtitle">Search individual match performances across seasons by adding custom stat thresholds, opponent tiers, venue, or result.</p>
+    <p class="subtitle">Search individual match performances across seasons. Click any column header in the results to sort.</p>
 
     <div class="filter-panel">
         <div class="filter-row">
@@ -51,6 +51,17 @@
             <div class="filter-group"><label for="teamSel">Team:</label><select id="teamSel"><option value="ALL">All Teams</option></select></div>
             <div class="filter-group"><label for="oppSel">Opponent:</label><select id="oppSel"><option value="ALL">All Opponents</option></select></div>
             <div class="filter-group"><label for="venueSel">Venue:</label><select id="venueSel"><option value="ALL">All Venues</option></select></div>
+        </div>
+
+        <div class="filter-row">
+            <div class="filter-group">
+                <label for="stageSel">Stage:</label>
+                <select id="stageSel">
+                    <option value="all">All Matches (H&amp;A + Finals)</option>
+                    <option value="ha">Home &amp; Away Only</option>
+                    <option value="finals">Finals Only</option>
+                </select>
+            </div>
             <div class="filter-group">
                 <label for="resSel">Result:</label>
                 <select id="resSel">
@@ -60,9 +71,6 @@
                     <option value="draw">Draws Only</option>
                 </select>
             </div>
-        </div>
-
-        <div class="filter-row">
             <div class="filter-group">
                 <label for="oppTierSelect">Opponent Tier:</label>
                 <select id="oppTierSelect">
@@ -92,20 +100,12 @@
         <!-- Dynamic Rules Builder -->
         <div class="filter-row" style="margin-top: 4px;">
             <label style="font-weight: bold;">Stat Filter Rules:</label>
-            <button type="button" id="addRuleBtn">+ Add Stat Rule</button>
+            <button type="button" id="addRuleBtn">+ Add Stat / Age Rule</button>
             <button type="button" id="clearRulesBtn">Clear All Rules</button>
         </div>
         <div id="rulesList" class="rules-container"></div>
 
         <div class="filter-row">
-            <div class="filter-group">
-                <label for="sortStat">Sort By:</label>
-                <select id="sortStat"></select>
-                <select id="sortDir">
-                    <option value="desc">Highest First (&darr;)</option>
-                    <option value="asc">Lowest First (&uarr;)</option>
-                </select>
-            </div>
             <div class="filter-group">
                 <label for="maxRows">Max Results:</label>
                 <select id="maxRows">
@@ -154,14 +154,15 @@
         let meta = null, columns = [], players = [];
         let statCols = [];
         let visibleCols = new Set();
-        let lastMatches = [];
+        let currentResults = [];
+        let sortKey = "disp", sortDir = "desc";
 
         const COL_PRESETS = {
-            overview: new Set(["disp","k","hb","mk","g","b","pts","tk","cl","mg","si","int","tde","af","rat"]),
-            midfield: new Set(["disp","k","hb","cp","up","cpr","ed","tde","cc","sc","cl","cba","gbg","tk","pa","mg","rat"]),
-            forward:  new Set(["disp","g","b","pts","sag","tga","ga","si","sl","i50","mi50","mol","f50gbg","o1o1","o1o1_w","o1o1_wp","ti50","rat"]),
-            defence:  new Set(["disp","k","tde","r50","int","im","one_pct","sp","d1o1","d1o1_l","d1o1_lp","dhpa","ki","kipo","clg","to","rat"]),
-            ruck:     new Set(["disp","cp","ho","rc","hta","hwp","htar","cc","sc","cl","cba","cm","g","tk","af","rat"]),
+            overview: new Set(["age","disp","k","hb","mk","g","b","pts","tk","cl","mg","si","int","tde","af","rat"]),
+            midfield: new Set(["age","disp","k","hb","cp","up","cpr","ed","tde","cc","sc","cl","cba","gbg","tk","pa","mg","rat"]),
+            forward:  new Set(["age","disp","g","b","pts","sag","tga","ga","si","sl","i50","mi50","mol","f50gbg","o1o1","o1o1_w","o1o1_wp","ti50","rat"]),
+            defence:  new Set(["age","disp","k","tde","r50","int","im","one_pct","sp","d1o1","d1o1_l","d1o1_lp","dhpa","ki","kipo","clg","to","rat"]),
+            ruck:     new Set(["age","disp","cp","ho","rc","hta","hwp","htar","cc","sc","cl","cba","cm","g","tk","af","rat"]),
         };
 
         const els = {
@@ -170,13 +171,12 @@
             teamSel: document.getElementById("teamSel"),
             oppSel: document.getElementById("oppSel"),
             venueSel: document.getElementById("venueSel"),
+            stageSel: document.getElementById("stageSel"),
             resSel: document.getElementById("resSel"),
             oppTierSelect: document.getElementById("oppTierSelect"),
             rankMethodSelect: document.getElementById("rankMethodSelect"),
             playerSearch: document.getElementById("playerSearch"),
             rulesList: document.getElementById("rulesList"),
-            sortStat: document.getElementById("sortStat"),
-            sortDir: document.getElementById("sortDir"),
             maxRows: document.getElementById("maxRows"),
             runBtn: document.getElementById("runBtn"),
             exportBtn: document.getElementById("exportBtn"),
@@ -198,7 +198,7 @@
             ).join("");
 
             row.innerHTML = `
-                <span>Stat:</span>
+                <span>Rule:</span>
                 <select class="rule-stat">${optionsHtml}</select>
                 <select class="rule-op">
                     <option value="gte" ${op === "gte" ? "selected" : ""}>&ge; (at least)</option>
@@ -218,14 +218,14 @@
                 }
             });
 
-            // If empty placeholder exists, clear it
             if (els.rulesList.querySelector("span")) {
                 els.rulesList.innerHTML = "";
             }
             els.rulesList.appendChild(row);
         }
 
-        function extractStatValue(r, idxMap, statKey) {
+        function extractStatValue(r, idxMap, statKey, dob) {
+            if (statKey === "age") return AFL.calcAge(dob, r[2]);
             const get = k => (idxMap[k] !== undefined) ? r[AFL.STAT_OFFSET + idxMap[k]] : null;
             if (statKey === "pts") { const g = get("g"), b = get("b"); return (g !== null && b !== null) ? g * 6 + b : null; }
             if (statKey === "fk_diff") { const ff = get("ff"), fa = get("fa"); return (ff !== null && fa !== null) ? ff - fa : null; }
@@ -267,12 +267,10 @@
             const teamV = els.teamSel.value;
             const oppV = els.oppSel.value;
             const venueV = els.venueSel.value;
+            const stageV = els.stageSel.value;
             const resV = els.resSel.value;
             const oppTier = els.oppTierSelect.value;
             const rankMethod = els.rankMethodSelect.value;
-            const sortKey = els.sortStat.value;
-            const isDesc = els.sortDir.value === "desc";
-            const maxRows = Number(els.maxRows.value);
             const search = els.playerSearch.value.trim().toLowerCase();
 
             // Collect dynamic rules
@@ -286,6 +284,13 @@
                     criteria.push({ stat, op, num: Number(valStr) });
                 }
             });
+
+            // If user added rules for stats not currently visible, ensure those stats become visible
+            criteria.forEach(c => visibleCols.add(c.stat));
+            els.columnCheckboxes.querySelectorAll("input").forEach(cb => {
+                cb.checked = visibleCols.has(cb.dataset.colKey);
+            });
+            updateColCountLabel();
 
             const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
@@ -301,6 +306,8 @@
                     if (teamV !== "ALL" && r[3] !== Number(teamV)) continue;
                     if (oppV !== "ALL" && r[4] !== Number(oppV)) continue;
                     if (venueV !== "ALL" && r[5] !== Number(venueV)) continue;
+                    if (stageV === "ha" && r[7] !== 0) continue;
+                    if (stageV === "finals" && r[7] !== 1) continue;
                     if (resV === "win" && r[8] !== 1) continue;
                     if (resV === "loss" && r[8] !== 0) continue;
                     if (resV === "draw" && r[8] !== 2) continue;
@@ -313,13 +320,12 @@
                     const p = players[r[0]];
                     if (search && !p[1].toLowerCase().includes(search)) continue;
 
-                    // Extract all stats for this row
+                    const dob = p[5];
                     const vals = {};
                     for (const c of statCols) {
-                        vals[c.key] = extractStatValue(r, idxMap, c.key);
+                        vals[c.key] = extractStatValue(r, idxMap, c.key, dob);
                     }
 
-                    // Test against all user criteria
                     let ok = true;
                     for (const crit of criteria) {
                         const v = vals[crit.stat];
@@ -348,31 +354,56 @@
                 }
             }
 
-            // Sort results
-            found.sort((a, b) => {
-                const va = a.vals[sortKey] ?? -1e9;
-                const vb = b.vals[sortKey] ?? -1e9;
-                return isDesc ? (vb - va) : (va - vb);
-            });
-            lastMatches = found;
-
-            renderTable(found.slice(0, maxRows), criteria, sortKey, isDesc);
-            els.statusText.textContent = `Found ${found.length.toLocaleString()} matching game(s) (showing ${Math.min(found.length, maxRows)}).`;
+            currentResults = found;
+            sortAndRender();
         }
 
-        function renderTable(displayRows, criteria, sortKey, isDesc) {
-            // Columns to display: all columns that user checked in visibleCols
+        function sortAndRender() {
+            const isDesc = sortDir === "desc";
+            currentResults.sort((a, b) => {
+                let va, vb;
+                if (sortKey === "name") { va = a.name; vb = b.name; }
+                else if (sortKey === "date") { va = a.date; vb = b.date; }
+                else if (sortKey === "team") { va = a.team; vb = b.team; }
+                else if (sortKey === "opp") { va = a.opp; vb = b.opp; }
+                else if (sortKey === "venue") { va = a.venue; vb = b.venue; }
+                else if (sortKey === "res") { va = a.mar ?? -999; vb = b.mar ?? -999; }
+                else {
+                    va = a.vals[sortKey];
+                    vb = b.vals[sortKey];
+                }
+
+                if (va === null || va === undefined) return 1;
+                if (vb === null || vb === undefined) return -1;
+                if (typeof va === "string") {
+                    const cmp = va.localeCompare(vb);
+                    return isDesc ? -cmp : cmp;
+                }
+                return isDesc ? (vb - va) : (va - vb);
+            });
+
+            const maxRows = Number(els.maxRows.value);
+            const displayRows = currentResults.slice(0, maxRows);
             const activeCols = statCols.filter(c => visibleCols.has(c.key));
 
-            let headHtml = `<tr class="col-row single-head">
-                <th class="left sticky-col">Player</th>
-                <th class="left">Date</th>
-                <th class="left">Round</th>
-                <th class="left">Team</th>
-                <th class="left">Opponent</th>
-                <th class="left">Result</th>
-                <th class="left">Venue</th>`;
+            // Build headers with sort indicator
+            const baseCols = [
+                { key: "name", label: "Player", align: "left", sticky: true },
+                { key: "date", label: "Date", align: "left" },
+                { key: "round", label: "Round", align: "left" },
+                { key: "team", label: "Team", align: "left" },
+                { key: "opp", label: "Opponent", align: "left" },
+                { key: "res", label: "Result", align: "left" },
+                { key: "venue", label: "Venue", align: "left" },
+            ];
 
+            let headHtml = '<tr class="col-row single-head">';
+            baseCols.forEach(c => {
+                const isSort = c.key === sortKey;
+                const arrow = isSort ? (isDesc ? " &#9660;" : " &#9650;") : "";
+                const cls = [c.align === "left" ? "left" : "", c.sticky ? "sticky-col" : "", isSort ? "sorted" : ""].filter(Boolean).join(" ");
+                headHtml += `<th data-key="${c.key}" class="${cls}">${c.label}${arrow}</th>`;
+            });
             activeCols.forEach(c => {
                 const isSort = c.key === sortKey;
                 const arrow = isSort ? (isDesc ? " &#9660;" : " &#9650;") : "";
@@ -383,17 +414,18 @@
 
             AFL.bindTooltipEvents(els.gfHead, new Map(columns.map(c => [c.key, c])));
 
-            // Click header to re-sort
+            // Interactive sort click on headers
             els.gfHead.querySelectorAll("th[data-key]").forEach(th => {
                 th.addEventListener("click", () => {
                     const key = th.dataset.key;
-                    if (els.sortStat.value === key) {
-                        els.sortDir.value = els.sortDir.value === "desc" ? "asc" : "desc";
+                    if (sortKey === key) {
+                        sortDir = sortDir === "desc" ? "asc" : "desc";
                     } else {
-                        els.sortStat.value = key;
-                        els.sortDir.value = "desc";
+                        sortKey = key;
+                        const isStr = ["name", "date", "round", "team", "opp", "venue"].includes(key);
+                        sortDir = isStr ? "asc" : "desc";
                     }
-                    runQuery();
+                    sortAndRender();
                 });
             });
 
@@ -407,7 +439,7 @@
                 const cells = activeCols.map(c => {
                     const v = x.vals[c.key];
                     if (v === null || v === undefined) return "<td>&mdash;</td>";
-                    const dec = (c.derived || c.isRate) ? c.decimals : 0;
+                    const dec = (c.key === "age") ? 1 : ((c.derived || c.isRate) ? c.decimals : 0);
                     return `<td>${Number(v).toFixed(dec)}</td>`;
                 }).join("");
 
@@ -422,13 +454,18 @@
                     ${cells}
                 </tr>`;
             }).join("");
+
+            els.statusText.textContent = `Found ${currentResults.length.toLocaleString()} matching game(s) (showing ${Math.min(currentResults.length, maxRows)}). Sorted by ${sortKey} ${isDesc ? "descending" : "ascending"}.`;
         }
 
         async function boot() {
             try {
                 const core = await AFL.loadCore();
                 meta = core.meta; columns = core.columns; players = core.players;
-                statCols = columns.filter(c => c.group === "avg" && c.key !== "gp" && c.key !== "tog");
+
+                // Add Age as a searchable/sortable stat
+                const ageDef = { key: "age", label: "Player Age at Match", group: "avg", decimals: 1, isRate: true, category: "Player Profile", better: "neutral", tooltip: "Player age in years on the exact date of the match." };
+                statCols = [ageDef, ...columns.filter(c => c.group === "avg" && c.key !== "gp" && c.key !== "tog")];
 
                 // Populate Seasons
                 meta.seasons.forEach(y => {
@@ -442,12 +479,7 @@
                 });
                 meta.venues.forEach((v, i) => els.venueSel.add(new Option(v, i)));
 
-                // Populate Sort Select
-                statCols.forEach(c => {
-                    els.sortStat.add(new Option(c.label, c.key, c.key === "disp", c.key === "disp"));
-                });
-
-                // Populate Column Visibility Checkboxes (Default: all columns on)
+                // Populate Column Visibility Checkboxes
                 visibleCols = new Set(statCols.map(c => c.key));
                 statCols.forEach(col => {
                     const lbl = document.createElement("label");
@@ -459,6 +491,7 @@
                         if (cb.checked) visibleCols.add(col.key);
                         else visibleCols.delete(col.key);
                         updateColCountLabel();
+                        sortAndRender();
                     });
                     lbl.appendChild(cb);
                     lbl.appendChild(document.createTextNode(col.label));
@@ -476,8 +509,7 @@
                         if (setKey === "all") {
                             visibleCols = new Set(statCols.map(c => c.key));
                         } else if (setKey === "active") {
-                            // Only show stats that are in the rules + sortStat
-                            const activeKeys = new Set([els.sortStat.value]);
+                            const activeKeys = new Set([sortKey]);
                             els.rulesList.querySelectorAll(".rule-stat").forEach(s => activeKeys.add(s.value));
                             visibleCols = activeKeys;
                         } else if (COL_PRESETS[setKey]) {
@@ -488,30 +520,28 @@
                             cb.checked = visibleCols.has(cb.dataset.colKey);
                         });
                         updateColCountLabel();
-                        if (lastMatches.length > 0) {
-                            runQuery();
-                        }
+                        sortAndRender();
                     });
                 });
 
-                // Rule actions
+                // Rule buttons
                 els.addRuleBtn.addEventListener("click", () => addRuleRow("disp", "gte", ""));
                 els.clearRulesBtn.addEventListener("click", () => {
                     els.rulesList.innerHTML = '<span style="color:#777; font-size:12px;">No stat rules applied. (All games match)</span>';
                 });
 
-                // Default starting rules: Disposals >= 40, Goals >= 3
-                addRuleRow("disp", "gte", "40");
-                addRuleRow("g",    "gte", "3");
+                // Default starting rules: Goals >= 5
+                addRuleRow("g", "gte", "5");
 
                 // Search & export
                 els.runBtn.addEventListener("click", runQuery);
+                els.maxRows.addEventListener("change", sortAndRender);
                 els.exportBtn.addEventListener("click", () => {
                     const activeCols = statCols.filter(c => visibleCols.has(c.key));
                     const headers = ["Player", "Date", "Round", "Team", "Opponent", "Result", "Margin", "Venue", ...activeCols.map(c => c.label)];
-                    const rows = lastMatches.map(x => [
+                    const rows = currentResults.map(x => [
                         x.name, x.date, x.round, x.team, x.opp,
-                        x.resCode === 1 ? "W" : (x.resCode === 0 ? "L" : "D"),
+                        x.resCode === 1 ? "W" : (x.resCode === 0 ? "L" : (x.resCode === 2 ? "D" : "—")),
                         x.mar, x.venue,
                         ...activeCols.map(c => x.vals[c.key])
                     ]);
