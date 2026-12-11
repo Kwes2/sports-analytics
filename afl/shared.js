@@ -1,5 +1,6 @@
 window.AFL = (function () {
     const STAT_OFFSET = 13; // [p, m, d, t, o, v, h, f, res, mar, r_eos, r_std, r_r20, ...stats]
+    const CUSTOM_STATS_KEY = "afl_custom_stats_v1";
     const params = new URLSearchParams(window.location.search);
     const comp = params.get("comp") === "aflw" ? "aflw" : "aflm";
     const dataBase = comp === "aflw" ? "./data/web_aflw" : "./data/web";
@@ -74,7 +75,7 @@ window.AFL = (function () {
     function getOppRank(row, method) {
         if (method === "eos") return row[10];
         if (method === "std") return row[11];
-        return row[12]; // r20 default
+        return row[12];
     }
 
     function matchesTier(rank, nTeams, tier) {
@@ -88,6 +89,153 @@ window.AFL = (function () {
         if (tier === "bot8") return rank > (nTeams - 8);
         if (tier === "bot10") return rank > (nTeams - 10);
         return true;
+    }
+
+    // ---- Custom User-Defined Stats ----
+    function getCustomStats() {
+        try {
+            const raw = localStorage.getItem(CUSTOM_STATS_KEY);
+            return raw ? JSON.parse(raw) : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function saveCustomStats(list) {
+        localStorage.setItem(CUSTOM_STATS_KEY, JSON.stringify(list));
+    }
+
+    function customStatToColDef(cs) {
+        const isCounting = (cs.op === "+" || cs.op === "-");
+        return {
+            key: cs.key,
+            label: cs.label,
+            group: "avg",
+            category: "Custom Stats",
+            align: "right",
+            type: "num",
+            decimals: isCounting ? 1 : 2,
+            isRate: !isCounting,
+            isPct: false,
+            custom: true,
+            a: cs.a,
+            op: cs.op,
+            b: cs.b,
+            better: "higher",
+            tooltip: `Custom stat: ${cs.label}`,
+        };
+    }
+
+    function getMergedColumns(baseColumns) {
+        return [...baseColumns, ...getCustomStats().map(customStatToColDef)];
+    }
+
+    function evalOp(va, op, vb) {
+        if (va === null || va === undefined || vb === null || vb === undefined) return null;
+        if (op === "/") return vb !== 0 ? va / vb : null;
+        if (op === "*") return va * vb;
+        if (op === "+") return va + vb;
+        if (op === "-") return va - vb;
+        return null;
+    }
+
+    function extractSingleGameValues(r, idxMap, baseStatCols, customStats, dob = null) {
+        const vals = {};
+        if (dob !== null) vals.age = calcAge(dob, r[2]);
+        for (const c of baseStatCols) {
+            if (c.derived || c.key === "age") continue;
+            const i = idxMap[c.key];
+            vals[c.key] = i !== undefined ? r[STAT_OFFSET + i] : null;
+        }
+        vals.pts = (vals.g !== null && vals.b !== null) ? vals.g * 6 + vals.b : null;
+        vals.fk_diff = (vals.ff !== null && vals.fa !== null) ? vals.ff - vals.fa : null;
+        vals.ineff_disp = (vals.disp !== null && vals.ed !== null) ? vals.disp - vals.ed : null;
+        vals.uncont_mk = (vals.mk !== null && vals.cm !== null) ? vals.mk - vals.cm : null;
+        vals.tga = (vals.g !== null && vals.sag > 0) ? (vals.g / vals.sag) * 100 : null;
+        vals.tde = (vals.ed !== null && vals.disp > 0) ? (vals.ed / vals.disp) * 100 : null;
+        vals.mg_per_disp = (vals.mg !== null && vals.disp > 0) ? (vals.mg / vals.disp) : null;
+
+        for (const cs of (customStats || [])) {
+            vals[cs.key] = evalOp(vals[cs.a], cs.op, vals[cs.b]);
+        }
+        return vals;
+    }
+
+    function computeAggStatsMap(sums, cnts, idxMap, gp, mode, allColumns) {
+        const togSum = sums[idxMap["tog"]];
+        const getSum = k => (idxMap[k] !== undefined && cnts[idxMap[k]] > 0) ? sums[idxMap[k]] : null;
+        const getCnt = k => (idxMap[k] !== undefined) ? cnts[idxMap[k]] : 0;
+
+        const avgCols = allColumns.filter(c => c.group === "avg" && c.key !== "gp");
+        const out = { gp };
+
+        // Track raw span totals for counting stats (used by derived + custom ratio stats)
+        const spanTotals = {};
+        const spanCounts = {};
+
+        for (const col of avgCols) {
+            if (col.derived || col.custom) continue;
+            const s = getSum(col.key), c = getCnt(col.key);
+            spanTotals[col.key] = s;
+            spanCounts[col.key] = c;
+            if (s === null || c === 0) { out[col.key] = null; continue; }
+            if (mode === "total") out[col.key] = col.isRate ? (s / c) : s;
+            else if (mode === "per100") out[col.key] = col.isRate ? (s / c) : (togSum > 0 ? (s / togSum) * 100 : null);
+            else out[col.key] = s / c;
+        }
+
+        const gS = getSum("g"), bS = getSum("b"), sagS = getSum("sag");
+        const dispS = getSum("disp"), edS = getSum("ed"), mkS = getSum("mk"), cmS = getSum("cm");
+        const ffS = getSum("ff"), faS = getSum("fa"), mgS = getSum("mg");
+
+        spanTotals.pts = (gS !== null && bS !== null) ? gS * 6 + bS : null;
+        spanCounts.pts = getCnt("g");
+        spanTotals.fk_diff = (ffS !== null && faS !== null) ? ffS - faS : null;
+        spanCounts.fk_diff = getCnt("ff");
+        spanTotals.ineff_disp = (dispS !== null && edS !== null) ? dispS - edS : null;
+        spanCounts.ineff_disp = getCnt("ed");
+        spanTotals.uncont_mk = (mkS !== null && cmS !== null) ? mkS - cmS : null;
+        spanCounts.uncont_mk = getCnt("cm");
+
+        const scaleCounting = (tot, cnt) => {
+            if (tot === null || cnt === 0) return null;
+            if (mode === "total") return tot;
+            if (mode === "per100") return togSum > 0 ? (tot / togSum) * 100 : null;
+            return tot / cnt;
+        };
+
+        out.pts = scaleCounting(spanTotals.pts, spanCounts.pts);
+        out.fk_diff = scaleCounting(spanTotals.fk_diff, spanCounts.fk_diff);
+        out.ineff_disp = scaleCounting(spanTotals.ineff_disp, spanCounts.ineff_disp);
+        out.uncont_mk = scaleCounting(spanTotals.uncont_mk, spanCounts.uncont_mk);
+        out.tga = (gS !== null && sagS > 0) ? (gS / sagS) * 100 : null;
+        out.tde = (edS !== null && dispS > 0) ? (edS / dispS) * 100 : null;
+        out.mg_per_disp = (mgS !== null && dispS > 0) ? (mgS / dispS) : null;
+
+        // Custom user stats
+        for (const col of avgCols) {
+            if (!col.custom) continue;
+            const tA = spanTotals[col.a], tB = spanTotals[col.b];
+            const cA = spanCounts[col.a], cB = spanCounts[col.b];
+            if (col.op === "/" && tA !== undefined && tB !== undefined) {
+                out[col.key] = (tA !== null && tB !== null && tB !== 0) ? (tA / tB) : null;
+            } else if ((col.op === "+" || col.op === "-") && tA !== undefined && tB !== undefined) {
+                if (tA === null || tB === null) { out[col.key] = null; continue; }
+                const comb = col.op === "+" ? (tA + tB) : (tA - tB);
+                out[col.key] = scaleCounting(comb, Math.min(cA, cB));
+            } else {
+                out[col.key] = evalOp(out[col.a], col.op, out[col.b]);
+            }
+        }
+        return out;
+    }
+
+    function formatCsvNum(val, colDef, dec, mode = "avg") {
+        if (val === null || val === undefined || val === "") return "";
+        if (colDef && colDef.isPct && mode !== "pct") {
+            return Number((Number(val) / 100).toFixed(dec + 2));
+        }
+        return Number(Number(val).toFixed(dec));
     }
 
     async function loadCore() {
@@ -188,6 +336,12 @@ window.AFL = (function () {
         calcAge,
         getOppRank,
         matchesTier,
+        getCustomStats,
+        saveCustomStats,
+        getMergedColumns,
+        extractSingleGameValues,
+        computeAggStatsMap,
+        formatCsvNum,
         loadCore,
         loadSeasonStats,
         loadSeasonMatches,

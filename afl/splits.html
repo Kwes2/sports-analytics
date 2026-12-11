@@ -103,8 +103,8 @@
             top4_bot8:  { a: "top4", aLabel: "Top 4",  b: "bot8",  bLabel: "Bottom 8" },
         };
 
-        let meta, columns, players, statCols = [];
-        let sortKey = "diff", sortDir = "asc", computedRows = [];
+        let meta, baseColumns, columns, players, statCols = [];
+        let sortKey = "diff", sortDir = "asc", computedRows = [], lastFiltered = [];
 
         const els = {
             fromDate: document.getElementById("fromDate"),
@@ -119,18 +119,6 @@
             splitHead: document.getElementById("splitHead"),
             splitBody: document.getElementById("splitBody"),
         };
-
-        function extractStatValue(r, idxMap, statKey) {
-            const get = k => (idxMap[k] !== undefined) ? r[AFL.STAT_OFFSET + idxMap[k]] : null;
-            if (statKey === "pts") { const g = get("g"), b = get("b"); return (g !== null && b !== null) ? g * 6 + b : null; }
-            if (statKey === "fk_diff") { const ff = get("ff"), fa = get("fa"); return (ff !== null && fa !== null) ? ff - fa : null; }
-            if (statKey === "ineff_disp") { const d = get("disp"), ed = get("ed"); return (d !== null && ed !== null) ? d - ed : null; }
-            if (statKey === "uncont_mk") { const mk = get("mk"), cm = get("cm"); return (mk !== null && cm !== null) ? mk - cm : null; }
-            if (statKey === "tga") { const g = get("g"), sag = get("sag"); return (g !== null && sag > 0) ? (g / sag) * 100 : null; }
-            if (statKey === "tde") { const ed = get("ed"), d = get("disp"); return (ed !== null && d > 0) ? (ed / d) * 100 : null; }
-            if (statKey === "mg_per_disp") { const mg = get("mg"), d = get("disp"); return (mg !== null && d > 0) ? mg / d : null; }
-            return get(statKey);
-        }
 
         async function refresh() {
             const fromDate = els.fromDate.value || meta.min_date;
@@ -149,6 +137,8 @@
             const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
             const togPos = AFL.STAT_OFFSET + idxMap["tog"];
+            const baseAvgCols = baseColumns.filter(c => c.group === "avg");
+            const customStats = AFL.getCustomStats();
 
             const pMap = new Map();
             for (let yi = 0; yi < years.length; yi++) {
@@ -162,7 +152,8 @@
                     if (d < fromDate || d > toDate) continue;
                     if (!r[togPos] || r[togPos] <= 0) continue;
 
-                    const v = extractStatValue(r, idxMap, statKey);
+                    const vals = AFL.extractSingleGameValues(r, idxMap, baseAvgCols, customStats);
+                    const v = vals[statKey];
                     if (v === null || v === undefined) continue;
 
                     const pIdx = r[0];
@@ -261,6 +252,7 @@
                 const cmp = sDef.type === "str" ? String(va).localeCompare(String(vb)) : (Number(va) - Number(vb));
                 return sortDir === "asc" ? cmp : -cmp;
             });
+            lastFiltered = filtered;
 
             const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
             els.splitBody.innerHTML = filtered.map(r => `<tr>
@@ -286,7 +278,8 @@
 
         async function boot() {
             const core = await AFL.loadCore();
-            meta = core.meta; columns = core.columns; players = core.players;
+            meta = core.meta; baseColumns = core.columns; players = core.players;
+            columns = AFL.getMergedColumns(baseColumns);
             statCols = columns.filter(c => c.group === "avg" && c.key !== "gp" && c.key !== "tog");
 
             els.fromDate.min = meta.min_date; els.fromDate.max = meta.max_date;
@@ -328,10 +321,23 @@
             els.playerSearch.addEventListener("input", render);
 
             document.getElementById("exportCsvBtn").addEventListener("click", () => {
+                const statDef = statCols.find(c => c.key === els.statSelect.value);
+                const dec = statDef ? statDef.decimals : 1;
                 const headers = ["Player","Team","Position","GP_Top","Avg_Top","GP_Bottom","Avg_Bottom","Diff","Pct_Diff","Total_GP","Overall_Avg","Std_Dev","CV_Pct","Min","Max"];
-                const minEach = Math.max(1, Number(els.minEach.value) || 1);
-                const rows = computedRows.filter(r => r.gpA >= minEach && r.gpB >= minEach)
-                    .map(r => [r.name, r.team, r.pos, r.gpA, r.avgA, r.gpB, r.avgB, r.diff, r.pctDiff, r.gp, r.overall, r.sd, r.cv, r.minV, r.maxV]);
+                const rows = lastFiltered.map(r => [
+                    r.name, r.team, r.pos, r.gpA,
+                    AFL.formatCsvNum(r.avgA, statDef, dec),
+                    r.gpB,
+                    AFL.formatCsvNum(r.avgB, statDef, dec),
+                    AFL.formatCsvNum(r.diff, statDef, dec),
+                    r.pctDiff !== null ? Number((r.pctDiff / 100).toFixed(3)) : "",
+                    r.gp,
+                    AFL.formatCsvNum(r.overall, statDef, dec),
+                    Number(r.sd.toFixed(2)),
+                    r.cv !== null ? Number((r.cv / 100).toFixed(3)) : "",
+                    AFL.formatCsvNum(r.minV, statDef, dec),
+                    AFL.formatCsvNum(r.maxV, statDef, dec),
+                ]);
                 AFL.downloadCsv(`afl_top_bottom_${els.statSelect.value}.csv`, headers, rows);
             });
 

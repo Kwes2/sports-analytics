@@ -5,11 +5,73 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AFL Player Career | Sports Reference Hub</title>
     <link rel="stylesheet" href="./styles.css">
+    <style>
+        .pct-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+        .pct-bar-bg { width: 64px; height: 8px; background: #e4e4e4; border: 1px solid #ccc; display: inline-block; text-align: left; }
+        .pct-bar-fill { height: 100%; display: block; }
+        .pct-high { background: #2e8b57; }
+        .pct-mid  { background: #4a7ebb; }
+        .pct-low  { background: #c95149; }
+        tr.cat-row td { background: #e6e9ef !important; font-weight: bold; text-align: left !important; color: #222; border-top: 1px solid #999; }
+    </style>
 </head>
 <body>
     <div id="aflHeader"></div>
     <div id="bioCard" class="bio-card">Loading player profile...</div>
 
+    <!-- Top Section: Windowed Vertical Stat Profile & Percentiles -->
+    <div class="filter-panel">
+        <div class="filter-row">
+            <div class="filter-group">
+                <label for="windowSel">Time Window:</label>
+                <select id="windowSel">
+                    <option value="current">Current / Latest Season</option>
+                    <option value="career">Career (All Seasons)</option>
+                    <option value="last5w">Last 5 Weeks (35 Days)</option>
+                    <option value="last10w">Last 10 Weeks (70 Days)</option>
+                    <option value="last5g">Last 5 Games Played</option>
+                    <option value="last10g">Last 10 Games Played</option>
+                    <option value="custom">Custom Date Range</option>
+                </select>
+            </div>
+            <div class="filter-group" id="customDatesWrap" style="display:none;">
+                <label for="pFrom">From:</label><input type="date" id="pFrom">
+                <label for="pTo">To:</label><input type="date" id="pTo">
+            </div>
+            <div class="filter-group">
+                <label for="profileMode">Rate:</label>
+                <select id="profileMode">
+                    <option value="avg">Per Game</option>
+                    <option value="per100">Per 100% TOG</option>
+                    <option value="total">Span Totals</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="poolMinGp">Percentile Min GP:</label>
+                <input type="number" id="poolMinGp" value="5" min="1" max="300" style="width: 55px;">
+            </div>
+            <button type="button" id="exportProfileBtn">Export Profile CSV</button>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <span id="profileStatus">Computing percentiles...</span>
+    </div>
+    <div class="table-wrap" style="max-height: 62vh; margin-bottom: 22px;">
+        <table>
+            <thead>
+                <tr class="col-row single-head">
+                    <th class="left sticky-col">Stat</th>
+                    <th>Raw Value</th>
+                    <th>League Percentile (0–99)</th>
+                    <th id="posPctHead">Position Percentile (0–99)</th>
+                </tr>
+            </thead>
+            <tbody id="profileBody"></tbody>
+        </table>
+    </div>
+
+    <!-- Existing Career Season-by-Season Table -->
     <div class="status-bar">
         <h2>Career Season-by-Season Stats</h2>
         <div class="filter-group">
@@ -19,20 +81,23 @@
                 <option value="total">Season Totals</option>
                 <option value="per100">Per 100% Time on Ground</option>
             </select>
+            <button type="button" id="exportCareerBtn">Export CSV</button>
         </div>
     </div>
-    <div class="table-wrap" style="max-height: 48vh; margin-bottom: 18px;">
+    <div class="table-wrap" style="max-height: 45vh; margin-bottom: 22px;">
         <table>
             <thead id="careerHead"></thead>
             <tbody id="careerBody"></tbody>
         </table>
     </div>
 
+    <!-- Existing Game-by-Game Match Log -->
     <div class="status-bar">
         <h2>Game-by-Game Match Log</h2>
         <div class="filter-group">
             <label for="logSeasonSelect">Season:</label>
             <select id="logSeasonSelect"></select>
+            <button type="button" id="exportLogBtn">Export CSV</button>
         </div>
     </div>
     <div class="table-wrap" style="max-height: 55vh;">
@@ -49,22 +114,37 @@
         const params = new URLSearchParams(window.location.search);
         const targetId = params.get("id");
 
-        let meta, columns, players, playerIdx = -1;
+        let meta, baseColumns, columns, players, playerIdx = -1, playerPos = "";
+        let latestPlayerDate = "", latestPlayerSeason = null;
+        let allStatsBySeason = new Map();
         let playerLogsBySeason = new Map();
         let seasonMatchesMap = new Map();
+        let lastProfileRows = [], lastCareerRows = [], lastLogRows = [];
 
+        const windowSel = document.getElementById("windowSel");
+        const profileModeEl = document.getElementById("profileMode");
+        const poolMinGpEl = document.getElementById("poolMinGp");
+        const pFromEl = document.getElementById("pFrom");
+        const pToEl = document.getElementById("pTo");
+        const customWrap = document.getElementById("customDatesWrap");
         const careerModeEl = document.getElementById("careerMode");
         const logSeasonEl = document.getElementById("logSeasonSelect");
 
+        function shiftDate(dateStr, deltaDays) {
+            const d = new Date(dateStr + "T00:00:00Z");
+            d.setUTCDate(d.getUTCDate() + deltaDays);
+            return d.toISOString().slice(0, 10);
+        }
+
         function renderBio() {
             const p = players[playerIdx];
-            // [pid, full_name, pos, jumper, captain, dob, height, draft_yr, draft_type, draft_pick, debut_yr, recruited]
+            playerPos = p[2] || "";
             document.title = `${p[1]} | AFL Stats`;
             const age = AFL.calcAge(p[5], meta.max_date);
             document.getElementById("bioCard").innerHTML = `
                 <h1>${AFL.escapeHtml(p[1])}</h1>
                 <div class="bio-grid">
-                    <div><b>Position:</b> ${AFL.escapeHtml(p[2] || "—")}</div>
+                    <div><b>Position:</b> ${AFL.escapeHtml(playerPos || "—")}</div>
                     <div><b>Jumper Number:</b> ${p[3] ?? "—"}</div>
                     <div><b>Captain:</b> ${AFL.escapeHtml(p[4] || "No")}</div>
                     <div><b>Date of Birth:</b> ${AFL.escapeHtml(p[5] || "—")} ${age ? `(${age.toFixed(1)} yrs)` : ""}</div>
@@ -74,77 +154,202 @@
                     <div><b>Recruited From:</b> ${AFL.escapeHtml(p[11] || "—")}</div>
                 </div>
             `;
+            document.getElementById("posPctHead").textContent = playerPos
+                ? `Position Percentile (${playerPos})`
+                : "Position Percentile";
         }
 
-        function aggregateRows(rows, statKeys, idxMap, mode) {
-            const OFFSET = AFL.STAT_OFFSET;
-            const sums = new Float64Array(statKeys.length);
-            const cnts = new Int32Array(statKeys.length);
-            const teamSet = new Set();
+        function pctBadgeHtml(pct) {
+            if (pct === null || pct === undefined) return "&mdash;";
+            const cls = pct >= 75 ? "pct-high" : (pct >= 35 ? "pct-mid" : "pct-low");
+            return `<div class="pct-cell">
+                <span>${pct}</span>
+                <span class="pct-bar-bg"><span class="pct-bar-fill ${cls}" style="width:${pct}%"></span></span>
+            </div>`;
+        }
 
-            for (const r of rows) {
-                teamSet.add(meta.teams[r[3]] || "");
-                for (let s = 0; s < statKeys.length; s++) {
-                    const v = r[OFFSET + s];
-                    if (v !== null && v !== undefined) { sums[s] += v; cnts[s]++; }
+        function computePercentile(val, poolVals, better) {
+            if (val === null || val === undefined || poolVals.length === 0) return null;
+            if (poolVals.length === 1) return 50;
+            let worseOrEq = 0;
+            for (const ov of poolVals) {
+                if (better === "lower" ? (ov >= val) : (ov <= val)) worseOrEq++;
+            }
+            return Math.round(((worseOrEq - 1) / (poolVals.length - 1)) * 99);
+        }
+
+        function renderProfile() {
+            const win = windowSel.value;
+            const mode = profileModeEl.value;
+            const minPoolGp = Math.max(1, Number(poolMinGpEl.value) || 1);
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const togPos = AFL.STAT_OFFSET + idxMap["tog"];
+
+            // Gather candidate rows across all seasons (TOG > 0)
+            let fromDate = meta.min_date, toDate = meta.max_date, lastNGames = null;
+            let windowLabel = "";
+
+            if (win === "current") {
+                fromDate = `${latestPlayerSeason}-01-01`;
+                toDate = `${latestPlayerSeason}-12-31`;
+                windowLabel = `Season ${latestPlayerSeason}`;
+            } else if (win === "career") {
+                fromDate = meta.min_date;
+                toDate = meta.max_date;
+                windowLabel = `Career (${meta.seasons[0]}–${meta.default_season})`;
+            } else if (win === "last5w") {
+                toDate = latestPlayerDate;
+                fromDate = shiftDate(latestPlayerDate, -34);
+                windowLabel = `Last 5 Weeks (${fromDate} to ${toDate})`;
+            } else if (win === "last10w") {
+                toDate = latestPlayerDate;
+                fromDate = shiftDate(latestPlayerDate, -69);
+                windowLabel = `Last 10 Weeks (${fromDate} to ${toDate})`;
+            } else if (win === "last5g") {
+                toDate = latestPlayerDate;
+                lastNGames = 5;
+                windowLabel = `Last 5 Games Played (up to ${toDate})`;
+            } else if (win === "last10g") {
+                toDate = latestPlayerDate;
+                lastNGames = 10;
+                windowLabel = `Last 10 Games Played (up to ${toDate})`;
+            } else {
+                fromDate = pFromEl.value || meta.min_date;
+                toDate = pToEl.value || meta.max_date;
+                windowLabel = `${fromDate} to ${toDate}`;
+            }
+
+            // Collect rows by player within [fromDate, toDate]
+            const byPlayerRows = new Map();
+            for (const yr of meta.seasons) {
+                const yrStart = `${yr}-01-01`, yrEnd = `${yr}-12-31`;
+                if (yrEnd < fromDate || yrStart > toDate) continue;
+                const rows = allStatsBySeason.get(yr) || [];
+                for (let i = 0; i < rows.length; i++) {
+                    const r = rows[i];
+                    if (r[2] < fromDate || r[2] > toDate) continue;
+                    if (!r[togPos] || r[togPos] <= 0) continue;
+                    if (!byPlayerRows.has(r[0])) byPlayerRows.set(r[0], []);
+                    byPlayerRows.get(r[0]).push(r);
                 }
             }
 
-            const togSum = sums[idxMap["tog"]];
-            const statCols = columns.filter(c => c.group === "avg" && c.key !== "gp");
-            const out = { gp: rows.length, teams: [...teamSet].filter(Boolean).join(" / ") };
-
-            for (const col of statCols) {
-                if (col.derived) continue;
-                const sIdx = idxMap[col.key];
-                if (sIdx === undefined || cnts[sIdx] === 0) { out[col.key] = null; continue; }
-                const s = sums[sIdx], c = cnts[sIdx];
-                if (mode === "total") out[col.key] = col.isRate ? (s / c) : s;
-                else if (mode === "per100") out[col.key] = col.isRate ? (s / c) : (togSum > 0 ? (s / togSum) * 100 : null);
-                else out[col.key] = s / c;
+            // If Last N Games, slice each player's last N chronological games
+            if (lastNGames !== null) {
+                for (const [pIdx, pRows] of byPlayerRows.entries()) {
+                    pRows.sort((a, b) => a[2].localeCompare(b[2]));
+                    byPlayerRows.set(pIdx, pRows.slice(-lastNGames));
+                }
             }
 
-            const getS = k => (idxMap[k] !== undefined && cnts[idxMap[k]] > 0) ? sums[idxMap[k]] : null;
-            const getC = k => idxMap[k] !== undefined ? cnts[idxMap[k]] : 0;
-            const gS = getS("g"), bS = getS("b"), sagS = getS("sag"), dispS = getS("disp"), edS = getS("ed"),
-                  mkS = getS("mk"), cmS = getS("cm"), ffS = getS("ff"), faS = getS("fa"), mgS = getS("mg");
-            const scale = (tot, c) => (tot === null || c === 0) ? null : (mode === "total" ? tot : (mode === "per100" ? (togSum > 0 ? (tot / togSum) * 100 : null) : tot / c));
+            const targetRows = byPlayerRows.get(playerIdx) || [];
+            if (targetRows.length === 0) {
+                document.getElementById("profileStatus").textContent = `No games played in ${windowLabel}.`;
+                document.getElementById("profileBody").innerHTML = "";
+                return;
+            }
 
-            out.pts = scale((gS !== null && bS !== null) ? gS * 6 + bS : null, getC("g"));
-            out.fk_diff = scale((ffS !== null && faS !== null) ? ffS - faS : null, getC("ff"));
-            out.ineff_disp = scale((dispS !== null && edS !== null) ? dispS - edS : null, getC("ed"));
-            out.uncont_mk = scale((mkS !== null && cmS !== null) ? mkS - cmS : null, getC("cm"));
-            out.tga = (gS !== null && sagS > 0) ? (gS / sagS) * 100 : null;
-            out.tde = (edS !== null && dispS > 0) ? (edS / dispS) * 100 : null;
-            out.mg_per_disp = (mgS !== null && dispS > 0) ? (mgS / dispS) : null;
-            return out;
+            // Aggregate target player & all qualifying comparison players
+            const aggOne = rows => {
+                const sums = new Float64Array(statKeys.length), cnts = new Int32Array(statKeys.length);
+                for (const r of rows) {
+                    for (let s = 0; s < statKeys.length; s++) {
+                        const v = r[AFL.STAT_OFFSET + s];
+                        if (v !== null && v !== undefined) { sums[s] += v; cnts[s]++; }
+                    }
+                }
+                return AFL.computeAggStatsMap(sums, cnts, idxMap, rows.length, mode, columns);
+            };
+
+            const targetAgg = aggOne(targetRows);
+            const leaguePool = [], posPool = [];
+            for (const [pIdx, pRows] of byPlayerRows.entries()) {
+                if (pRows.length < minPoolGp) continue;
+                const agg = (pIdx === playerIdx) ? targetAgg : aggOne(pRows);
+                leaguePool.push(agg);
+                if (playerPos && (players[pIdx][2] || "") === playerPos) {
+                    posPool.push(agg);
+                }
+            }
+
+            document.getElementById("profileStatus").textContent =
+                `${windowLabel} — ${targetRows.length} game(s) played | Comparison pool: ${leaguePool.length} league players, ${posPool.length} ${playerPos || "same-position"} players (Min ${minPoolGp} GP).`;
+
+            const statCols = columns.filter(c => c.group === "avg");
+            let lastCat = "";
+            const htmlParts = [];
+            lastProfileRows = [];
+
+            for (const col of statCols) {
+                if (col.category !== lastCat) {
+                    lastCat = col.category;
+                    htmlParts.push(`<tr class="cat-row"><td colspan="4">${AFL.escapeHtml(lastCat)}</td></tr>`);
+                }
+
+                const rawVal = targetAgg[col.key];
+                const dec = (mode === "total" && !col.isRate && col.decimals > 0) ? 0 : col.decimals;
+                const rawDisplay = (rawVal === null || rawVal === undefined) ? "&mdash;" : Number(rawVal).toFixed(dec);
+
+                const lVals = leaguePool.map(x => x[col.key]).filter(v => v !== null && v !== undefined);
+                const pVals = posPool.map(x => x[col.key]).filter(v => v !== null && v !== undefined);
+                const lPct = col.key === "gp" ? null : computePercentile(rawVal, lVals, col.better);
+                const pPct = col.key === "gp" ? null : computePercentile(rawVal, pVals, col.better);
+
+                lastProfileRows.push({ col, rawVal, dec, lPct, pPct });
+                htmlParts.push(`<tr>
+                    <td class="left sticky-col" title="${AFL.escapeHtml(col.tooltip)}">${AFL.escapeHtml(col.label)}</td>
+                    <td><b>${rawDisplay}</b></td>
+                    <td>${pctBadgeHtml(lPct)}</td>
+                    <td>${pctBadgeHtml(pPct)}</td>
+                </tr>`);
+            }
+            document.getElementById("profileBody").innerHTML = htmlParts.join("");
+        }
+
+        function aggregateCareerGroup(rows, statKeys, idxMap, mode) {
+            const sums = new Float64Array(statKeys.length), cnts = new Int32Array(statKeys.length);
+            const teamSet = new Set();
+            for (const r of rows) {
+                teamSet.add(meta.teams[r[3]] || "");
+                for (let s = 0; s < statKeys.length; s++) {
+                    const v = r[AFL.STAT_OFFSET + s];
+                    if (v !== null && v !== undefined) { sums[s] += v; cnts[s]++; }
+                }
+            }
+            const agg = AFL.computeAggStatsMap(sums, cnts, idxMap, rows.length, mode, columns);
+            agg.teams = [...teamSet].filter(Boolean).join(" / ");
+            return agg;
         }
 
         function renderCareer() {
             const mode = careerModeEl.value;
-            const statKeys = meta.row_fields.slice(10);
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
             const statCols = columns.filter(c => c.group === "avg");
 
-            const headHtml = `<tr class="col-row single-head">
+            document.getElementById("careerHead").innerHTML = `<tr class="col-row single-head">
                 <th class="left sticky-col">Season</th>
                 <th class="left">Team</th>
                 ${statCols.map(c => `<th data-key="${c.key}">${AFL.escapeHtml(c.label)}</th>`).join("")}
             </tr>`;
-            document.getElementById("careerHead").innerHTML = headHtml;
             AFL.bindTooltipEvents(document.getElementById("careerHead"), new Map(columns.map(c => [c.key, c])));
 
             const seasons = [...playerLogsBySeason.keys()].sort((a, b) => a - b);
             const allRows = [];
+            lastCareerRows = [];
+
             const bodyRows = seasons.map(yr => {
                 const rows = playerLogsBySeason.get(yr);
                 allRows.push(...rows);
-                const agg = aggregateRows(rows, statKeys, idxMap, mode);
+                const agg = aggregateCareerGroup(rows, statKeys, idxMap, mode);
+                lastCareerRows.push({ label: String(yr), agg });
                 return renderCareerRow(String(yr), agg, statCols, mode, false);
             });
 
             if (allRows.length > 0) {
-                const totalAgg = aggregateRows(allRows, statKeys, idxMap, mode);
+                const totalAgg = aggregateCareerGroup(allRows, statKeys, idxMap, mode);
+                lastCareerRows.push({ label: "Career", agg: totalAgg });
                 bodyRows.push(renderCareerRow("Career", totalAgg, statCols, mode, true));
             }
             document.getElementById("careerBody").innerHTML = bodyRows.join("");
@@ -168,9 +373,10 @@
             const yr = Number(logSeasonEl.value);
             const rows = playerLogsBySeason.get(yr) || [];
             const matches = seasonMatchesMap.get(yr) || [];
-            const statKeys = meta.row_fields.slice(10);
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
             const statCols = columns.filter(c => c.group === "avg" && c.key !== "gp");
+            const customStats = AFL.getCustomStats();
 
             document.getElementById("logHead").innerHTML = `<tr class="col-row single-head">
                 <th class="left sticky-col">Date</th>
@@ -185,31 +391,27 @@
             AFL.bindTooltipEvents(document.getElementById("logHead"), new Map(columns.map(c => [c.key, c])));
 
             const sorted = [...rows].sort((a, b) => a[2].localeCompare(b[2]));
+            lastLogRows = [];
             document.getElementById("logBody").innerHTML = sorted.map(r => {
                 const m = matches[r[1]] || [];
                 const roundName = m[3] || "";
                 const resCode = r[8], mar = r[9];
-                let resHtml = "&mdash;";
+                let resHtml = "&mdash;", resPlain = "";
                 if (resCode !== null && resCode !== undefined) {
+                    const wlChar = resCode === 1 ? "W" : (resCode === 0 ? "L" : "D");
                     const wl = resCode === 1 ? '<span class="win-badge">W</span>' : (resCode === 0 ? '<span class="loss-badge">L</span>' : "D");
                     const scoreStr = (m[9] !== null && m[12] !== null) ? (r[6] === 1 ? `${m[9]}–${m[12]}` : `${m[12]}–${m[9]}`) : "";
                     resHtml = `${wl} ${scoreStr} (${mar > 0 ? "+" + mar : mar})`;
+                    resPlain = `${wlChar} ${scoreStr} (${mar > 0 ? "+" + mar : mar})`;
                 }
 
-                const vals = {};
-                for (let s = 0; s < statKeys.length; s++) vals[statKeys[s]] = r[AFL.STAT_OFFSET + s];
-                vals.pts = (vals.g !== null && vals.b !== null) ? vals.g * 6 + vals.b : null;
-                vals.fk_diff = (vals.ff !== null && vals.fa !== null) ? vals.ff - vals.fa : null;
-                vals.ineff_disp = (vals.disp !== null && vals.ed !== null) ? vals.disp - vals.ed : null;
-                vals.uncont_mk = (vals.mk !== null && vals.cm !== null) ? vals.mk - vals.cm : null;
-                vals.tga = (vals.g !== null && vals.sag > 0) ? (vals.g / vals.sag) * 100 : null;
-                vals.tde = (vals.ed !== null && vals.disp > 0) ? (vals.ed / vals.disp) * 100 : null;
-                vals.mg_per_disp = (vals.mg !== null && vals.disp > 0) ? (vals.mg / vals.disp) : null;
+                const vals = AFL.extractSingleGameValues(r, idxMap, baseColumns, customStats);
+                lastLogRows.push({ r, roundName, resPlain, vals });
 
                 const cells = statCols.map(col => {
                     const v = vals[col.key];
                     if (v === null || v === undefined) return "<td>&mdash;</td>";
-                    const dec = col.derived ? col.decimals : (col.isRate ? col.decimals : 0);
+                    const dec = (col.derived || col.custom || col.isRate) ? col.decimals : 0;
                     return `<td>${Number(v).toFixed(dec)}</td>`;
                 }).join("");
 
@@ -228,7 +430,9 @@
 
         async function boot() {
             const core = await AFL.loadCore();
-            meta = core.meta; columns = core.columns; players = core.players;
+            meta = core.meta; baseColumns = core.columns; players = core.players;
+            columns = AFL.getMergedColumns(baseColumns);
+
             playerIdx = players.findIndex(p => p[0] === targetId);
             if (playerIdx === -1) {
                 document.getElementById("bioCard").textContent = "Player not found.";
@@ -238,23 +442,74 @@
 
             await Promise.all(meta.seasons.map(async yr => {
                 const [stats, matches] = await Promise.all([AFL.loadSeasonStats(yr), AFL.loadSeasonMatches(yr)]);
+                allStatsBySeason.set(yr, stats);
+                seasonMatchesMap.set(yr, matches);
                 const pRows = stats.filter(r => r[0] === playerIdx);
-                if (pRows.length > 0) {
-                    playerLogsBySeason.set(yr, pRows);
-                    seasonMatchesMap.set(yr, matches);
-                }
+                if (pRows.length > 0) playerLogsBySeason.set(yr, pRows);
             }));
 
             const seasons = [...playerLogsBySeason.keys()].sort((a, b) => b - a);
-            seasons.forEach(yr => {
-                const opt = document.createElement("option");
-                opt.value = String(yr);
-                opt.textContent = String(yr);
-                logSeasonEl.appendChild(opt);
+            latestPlayerSeason = seasons[0] || meta.default_season;
+            const latestRows = playerLogsBySeason.get(latestPlayerSeason) || [];
+            latestPlayerDate = latestRows.length ? latestRows.map(r => r[2]).sort().pop() : meta.max_date;
+
+            windowSel.options[0].textContent = latestPlayerSeason === meta.default_season
+                ? `Current Season (${latestPlayerSeason})`
+                : `Latest Season Played (${latestPlayerSeason})`;
+
+            pFromEl.min = meta.min_date; pFromEl.max = meta.max_date;
+            pToEl.min = meta.min_date; pToEl.max = meta.max_date;
+            pFromEl.value = `${latestPlayerSeason}-01-01`;
+            pToEl.value = latestPlayerDate;
+
+            seasons.forEach(yr => logSeasonEl.add(new Option(yr, yr)));
+
+            windowSel.addEventListener("change", () => {
+                const v = windowSel.value;
+                customWrap.style.display = v === "custom" ? "flex" : "none";
+                if (v === "last5w" || v === "last5g") poolMinGpEl.value = "2";
+                else if (v === "last10w" || v === "last10g") poolMinGpEl.value = "3";
+                else if (v === "career") poolMinGpEl.value = "10";
+                else poolMinGpEl.value = "5";
+                renderProfile();
             });
 
+            [profileModeEl, poolMinGpEl, pFromEl, pToEl].forEach(el => el.addEventListener("change", renderProfile));
             careerModeEl.addEventListener("change", renderCareer);
             logSeasonEl.addEventListener("change", renderMatchLog);
+
+            document.getElementById("exportProfileBtn").addEventListener("click", () => {
+                const mode = profileModeEl.value;
+                const rows = lastProfileRows.map(x => [
+                    x.col.label,
+                    AFL.formatCsvNum(x.rawVal, x.col, x.dec, mode),
+                    x.lPct ?? "",
+                    x.pPct ?? "",
+                ]);
+                AFL.downloadCsv(`${players[playerIdx][1]}_profile_${windowSel.value}.csv`, ["Stat", "Value", "League_Pct", "Pos_Pct"], rows);
+            });
+
+            document.getElementById("exportCareerBtn").addEventListener("click", () => {
+                const mode = careerModeEl.value;
+                const statCols = columns.filter(c => c.group === "avg");
+                const rows = lastCareerRows.map(x => [
+                    x.label, x.agg.teams,
+                    ...statCols.map(c => AFL.formatCsvNum(x.agg[c.key], c, mode === "total" && !c.isRate && c.decimals > 0 ? 0 : c.decimals, mode))
+                ]);
+                AFL.downloadCsv(`${players[playerIdx][1]}_career.csv`, ["Season", "Team", ...statCols.map(c => c.label)], rows);
+            });
+
+            document.getElementById("exportLogBtn").addEventListener("click", () => {
+                const statCols = columns.filter(c => c.group === "avg" && c.key !== "gp");
+                const rows = lastLogRows.map(x => [
+                    x.r[2], x.roundName, meta.teams[x.r[3]] || "", x.r[6] === 1 ? "Home" : "Away",
+                    meta.teams[x.r[4]] || "", x.resPlain, meta.venues[x.r[5]] || "",
+                    ...statCols.map(c => AFL.formatCsvNum(x.vals[c.key], c, (c.derived || c.custom || c.isRate) ? c.decimals : 0))
+                ]);
+                AFL.downloadCsv(`${players[playerIdx][1]}_${logSeasonEl.value}_log.csv`, ["Date", "Round", "Team", "Loc", "Opponent", "Result", "Venue", ...statCols.map(c => c.label)], rows);
+            });
+
+            renderProfile();
             renderCareer();
             if (seasons.length > 0) renderMatchLog();
         }

@@ -5,6 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AFL Player Stats & Splits | Sports Reference Hub</title>
     <link rel="stylesheet" href="./styles.css">
+    <style>
+        .custom-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: #e3ecf8;
+            border: 1px solid #9ab4d8;
+            padding: 2px 7px;
+            font-size: 12px;
+        }
+        .custom-pill button {
+            border: none;
+            background: transparent;
+            color: #a00;
+            font-weight: bold;
+            padding: 0 2px;
+            cursor: pointer;
+        }
+    </style>
 </head>
 <body>
     <div id="aflHeader"></div>
@@ -128,6 +147,23 @@
         </details>
 
         <details>
+            <summary>Custom Stats (<span id="customCountLabel">0</span>)</summary>
+            <div class="filter-row" style="margin-top:6px;">
+                <select id="csStatA"></select>
+                <select id="csOp">
+                    <option value="/">/ (divided by)</option>
+                    <option value="*">* (times)</option>
+                    <option value="+">+ (plus)</option>
+                    <option value="-">- (minus)</option>
+                </select>
+                <select id="csStatB"></select>
+                <input type="text" id="csName" placeholder="Optional custom name..." style="width:190px;">
+                <button type="button" id="addCustomBtn">+ Add Custom Stat</button>
+            </div>
+            <div id="customStatsList" class="mini-actions"></div>
+        </details>
+
+        <details>
             <summary>Show / Hide Columns (<span id="colCountLabel">All</span>)</summary>
             <div class="mini-actions">
                 <button type="button" class="col-preset active" data-colset="all">All Columns</button>
@@ -173,7 +209,7 @@
             bio:      new Set(["name","team","pos","jumper","captain","age","height","draft_yr","draft_type","draft_pick","debut_yr","recruited","gp"]),
         };
 
-        let meta = null, columns = [], players = [];
+        let meta = null, baseColumns = [], columns = [], players = [];
         let selectedTeams = new Set(), selectedOpps = new Set(), visibleCols = new Set();
         let sortCol = "disp", sortDir = "desc";
         let aggregatedPlayers = [], lastRenderedRows = [], lastMatchedRowCount = null;
@@ -196,6 +232,13 @@
             teamCountLabel: document.getElementById("teamCountLabel"),
             oppCheckboxes: document.getElementById("oppCheckboxes"),
             oppCountLabel: document.getElementById("oppCountLabel"),
+            csStatA: document.getElementById("csStatA"),
+            csOp: document.getElementById("csOp"),
+            csStatB: document.getElementById("csStatB"),
+            csName: document.getElementById("csName"),
+            addCustomBtn: document.getElementById("addCustomBtn"),
+            customStatsList: document.getElementById("customStatsList"),
+            customCountLabel: document.getElementById("customCountLabel"),
             columnCheckboxes: document.getElementById("columnCheckboxes"),
             colCountLabel: document.getElementById("colCountLabel"),
             statusText: document.getElementById("statusText"),
@@ -211,6 +254,53 @@
 
         function updateColCountLabel() {
             els.colCountLabel.textContent = visibleCols.size === columns.length ? `All ${columns.length}` : `${visibleCols.size} / ${columns.length}`;
+        }
+
+        function rebuildColumnCheckboxes() {
+            els.columnCheckboxes.innerHTML = "";
+            columns.forEach(col => {
+                const lbl = document.createElement("label");
+                const cb = document.createElement("input");
+                cb.type = "checkbox";
+                cb.checked = visibleCols.has(col.key);
+                cb.disabled = Boolean(col.locked);
+                cb.dataset.colKey = col.key;
+                cb.addEventListener("change", () => {
+                    if (cb.checked) visibleCols.add(col.key);
+                    else visibleCols.delete(col.key);
+                    updateColCountLabel();
+                    renderTable();
+                });
+                lbl.appendChild(cb);
+                lbl.appendChild(document.createTextNode(col.label));
+                els.columnCheckboxes.appendChild(lbl);
+            });
+            updateColCountLabel();
+        }
+
+        function renderCustomStatsList() {
+            const list = AFL.getCustomStats();
+            els.customCountLabel.textContent = String(list.length);
+            els.customStatsList.innerHTML = list.map(cs => `
+                <span class="custom-pill">
+                    <span>${AFL.escapeHtml(cs.label)}</span>
+                    <button type="button" data-del-cs="${cs.key}" title="Remove">&times;</button>
+                </span>
+            `).join("");
+
+            els.customStatsList.querySelectorAll("button[data-del-cs]").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const key = btn.dataset.delCs;
+                    const next = AFL.getCustomStats().filter(x => x.key !== key);
+                    AFL.saveCustomStats(next);
+                    visibleCols.delete(key);
+                    if (sortCol === key) sortCol = "disp";
+                    columns = AFL.getMergedColumns(baseColumns);
+                    rebuildColumnCheckboxes();
+                    renderCustomStatsList();
+                    renderTable();
+                });
+            });
         }
 
         function buildTeamGrid(container, setRef, onUpdate) {
@@ -241,42 +331,40 @@
             els.fromDate.value = `${defYear}-01-01`;
             els.toDate.value = meta.max_date;
 
-            meta.venues.forEach((v, idx) => {
-                const opt = document.createElement("option");
-                opt.value = String(idx);
-                opt.textContent = v;
-                els.venueSelect.appendChild(opt);
-            });
-            meta.positions.forEach(p => {
-                const opt = document.createElement("option");
-                opt.value = p;
-                opt.textContent = p;
-                els.posSelect.appendChild(opt);
-            });
+            meta.venues.forEach((v, idx) => els.venueSelect.add(new Option(v, idx)));
+            meta.positions.forEach(p => els.posSelect.add(new Option(p, p)));
 
             buildTeamGrid(els.teamCheckboxes, selectedTeams, () => { updateCountLabels(); refreshTable(); });
             buildTeamGrid(els.oppCheckboxes, selectedOpps, () => { updateCountLabels(); refreshTable(); });
             updateCountLabels();
 
-            visibleCols = new Set(columns.map(c => c.key));
-            columns.forEach(col => {
-                const lbl = document.createElement("label");
-                const cb = document.createElement("input");
-                cb.type = "checkbox";
-                cb.checked = true;
-                cb.disabled = Boolean(col.locked);
-                cb.dataset.colKey = col.key;
-                cb.addEventListener("change", () => {
-                    if (cb.checked) visibleCols.add(col.key);
-                    else visibleCols.delete(col.key);
-                    updateColCountLabel();
-                    renderTable();
-                });
-                lbl.appendChild(cb);
-                lbl.appendChild(document.createTextNode(col.label));
-                els.columnCheckboxes.appendChild(lbl);
+            // Custom stat dropdowns
+            const selectableStats = baseColumns.filter(c => c.group === "avg" && c.key !== "gp");
+            selectableStats.forEach(c => {
+                els.csStatA.add(new Option(c.label, c.key, c.key === "si", c.key === "si"));
+                els.csStatB.add(new Option(c.label, c.key, c.key === "disp", c.key === "disp"));
             });
-            updateColCountLabel();
+
+            els.addCustomBtn.addEventListener("click", () => {
+                const a = els.csStatA.value, op = els.csOp.value, b = els.csStatB.value;
+                const labelA = baseColumns.find(c => c.key === a).label;
+                const labelB = baseColumns.find(c => c.key === b).label;
+                const label = els.csName.value.trim() || `${labelA} ${op} ${labelB}`;
+                const key = `custom_${Date.now()}`;
+                const list = AFL.getCustomStats();
+                list.push({ key, label, a, op, b });
+                AFL.saveCustomStats(list);
+                els.csName.value = "";
+                columns = AFL.getMergedColumns(baseColumns);
+                visibleCols.add(key);
+                rebuildColumnCheckboxes();
+                renderCustomStatsList();
+                renderTable();
+            });
+
+            visibleCols = new Set(columns.map(c => c.key));
+            rebuildColumnCheckboxes();
+            renderCustomStatsList();
 
             document.querySelectorAll(".preset-btn").forEach(btn => {
                 btn.addEventListener("click", () => {
@@ -296,28 +384,21 @@
                     document.querySelectorAll(".col-preset").forEach(b => b.classList.remove("active"));
                     btn.classList.add("active");
                     const k = btn.dataset.colset;
+                    const customKeys = AFL.getCustomStats().map(x => x.key);
                     if (k === "all") visibleCols = new Set(columns.map(c => c.key));
                     else if (k === "none") visibleCols = new Set(["name"]);
-                    else visibleCols = new Set(COL_PRESETS[k]);
-                    els.columnCheckboxes.querySelectorAll("input").forEach(cb => {
-                        cb.checked = visibleCols.has(cb.dataset.colKey);
-                    });
-                    updateColCountLabel();
+                    else visibleCols = new Set([...COL_PRESETS[k], ...customKeys]);
+                    rebuildColumnCheckboxes();
                     renderTable();
                 });
             });
 
-            // Auto-lower Min Games to 1 when switching to narrow slices like Finals Only or Top/Bottom tiers
             els.stageSelect.addEventListener("change", () => {
-                if (els.stageSelect.value === "finals" && Number(els.minGames.value) > 1) {
-                    els.minGames.value = "1";
-                }
+                if (els.stageSelect.value === "finals" && Number(els.minGames.value) > 1) els.minGames.value = "1";
                 refreshTable();
             });
             els.oppTierSelect.addEventListener("change", () => {
-                if (els.oppTierSelect.value !== "all" && Number(els.minGames.value) > 3) {
-                    els.minGames.value = "1";
-                }
+                if (els.oppTierSelect.value !== "all" && Number(els.minGames.value) > 3) els.minGames.value = "1";
                 refreshTable();
             });
 
@@ -374,7 +455,7 @@
                     if (v === null || v === undefined || v === "") return "";
                     if (c.type === "num") {
                         const dec = mode === "pct" && c.group === "avg" && c.key !== "gp" ? 0 : (mode === "total" && !c.isRate && c.decimals > 0 ? 0 : c.decimals);
-                        return Number(v.toFixed(dec));
+                        return AFL.formatCsvNum(v, c, dec, mode);
                     }
                     return v;
                 }));
@@ -497,44 +578,9 @@
 
         function computeModeRows(baseRows, mode) {
             const avgCols = columns.filter(c => c.group === "avg" && c.key !== "gp");
-            const out = baseRows.map(base => {
-                const r = Object.assign({}, base);
-                const sums = base._sums, cnts = base._counts, m = base._idxMap;
-                const togSum = sums[m["tog"]];
-                const getSum = k => (m[k] !== undefined && cnts[m[k]] > 0) ? sums[m[k]] : null;
-                const getCnt = k => (m[k] !== undefined) ? cnts[m[k]] : 0;
-
-                for (const col of avgCols) {
-                    const k = col.key;
-                    if (!col.derived) {
-                        const s = getSum(k), c = getCnt(k);
-                        if (s === null || c === 0) { r[k] = null; continue; }
-                        if (mode === "total") r[k] = col.isRate ? (s / c) : s;
-                        else if (mode === "per100") r[k] = col.isRate ? (s / c) : (togSum > 0 ? (s / togSum) * 100 : null);
-                        else r[k] = s / c;
-                    }
-                }
-
-                const gS = getSum("g"), bS = getSum("b"), sagS = getSum("sag");
-                const dispS = getSum("disp"), edS = getSum("ed"), mkS = getSum("mk"), cmS = getSum("cm");
-                const ffS = getSum("ff"), faS = getSum("fa"), mgS = getSum("mg");
-
-                const scaleCounting = (tot, cnt) => {
-                    if (tot === null || cnt === 0) return null;
-                    if (mode === "total") return tot;
-                    if (mode === "per100") return togSum > 0 ? (tot / togSum) * 100 : null;
-                    return tot / cnt;
-                };
-
-                r.pts = scaleCounting((gS !== null && bS !== null) ? (gS * 6 + bS) : null, getCnt("g"));
-                r.fk_diff = scaleCounting((ffS !== null && faS !== null) ? (ffS - faS) : null, getCnt("ff"));
-                r.ineff_disp = scaleCounting((dispS !== null && edS !== null) ? (dispS - edS) : null, getCnt("ed"));
-                r.uncont_mk = scaleCounting((mkS !== null && cmS !== null) ? (mkS - cmS) : null, getCnt("cm"));
-                r.tga = (gS !== null && sagS !== null && sagS > 0) ? (gS / sagS) * 100 : null;
-                r.tde = (edS !== null && dispS !== null && dispS > 0) ? (edS / dispS) * 100 : null;
-                r.mg_per_disp = (mgS !== null && dispS !== null && dispS > 0) ? (mgS / dispS) : null;
-                return r;
-            });
+            const out = baseRows.map(base =>
+                Object.assign({}, base, AFL.computeAggStatsMap(base._sums, base._counts, base._idxMap, base.gp, mode, columns))
+            );
 
             if (mode === "pct") {
                 const byPos = new Map();
@@ -675,7 +721,10 @@
         async function boot() {
             try {
                 const loaded = await AFL.loadCore();
-                meta = loaded.meta; columns = loaded.columns; players = loaded.players;
+                meta = loaded.meta;
+                baseColumns = loaded.columns;
+                columns = AFL.getMergedColumns(baseColumns);
+                players = loaded.players;
                 initControls();
                 await refreshTable();
             } catch (err) {

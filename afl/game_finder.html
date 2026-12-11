@@ -22,10 +22,7 @@
             gap: 8px;
             font-size: 12px;
         }
-        .rule-row select, .rule-row input {
-            font-size: 12px;
-            padding: 2px 4px;
-        }
+        .rule-row select, .rule-row input { font-size: 12px; padding: 2px 4px; }
         .remove-rule-btn {
             background: #fbeae5;
             color: #b00;
@@ -36,6 +33,23 @@
         }
         .remove-rule-btn:hover { background: #f7d5cc; }
         .draw-badge { color: #8a6d3b; font-weight: bold; }
+        .custom-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: #e3ecf8;
+            border: 1px solid #9ab4d8;
+            padding: 2px 7px;
+            font-size: 12px;
+        }
+        .custom-pill button {
+            border: none;
+            background: transparent;
+            color: #a00;
+            font-weight: bold;
+            padding: 0 2px;
+            cursor: pointer;
+        }
     </style>
 </head>
 <body>
@@ -97,7 +111,6 @@
             </div>
         </div>
 
-        <!-- Dynamic Rules Builder -->
         <div class="filter-row" style="margin-top: 4px;">
             <label style="font-weight: bold;">Filter Rules:</label>
             <button type="button" id="addRuleBtn">+ Add Rule</button>
@@ -119,7 +132,23 @@
             <button type="button" id="exportBtn">Export CSV</button>
         </div>
 
-        <!-- Column Visibility Toggles -->
+        <details>
+            <summary>Custom Stats (<span id="customCountLabel">0</span>)</summary>
+            <div class="filter-row" style="margin-top:6px;">
+                <select id="csStatA"></select>
+                <select id="csOp">
+                    <option value="/">/ (divided by)</option>
+                    <option value="*">* (times)</option>
+                    <option value="+">+ (plus)</option>
+                    <option value="-">- (minus)</option>
+                </select>
+                <select id="csStatB"></select>
+                <input type="text" id="csName" placeholder="Optional custom name..." style="width:190px;">
+                <button type="button" id="addCustomBtn">+ Add Custom Stat</button>
+            </div>
+            <div id="customStatsList" class="mini-actions"></div>
+        </details>
+
         <details>
             <summary>Show / Hide Columns (<span id="colCountLabel">All</span>)</summary>
             <div class="mini-actions">
@@ -151,11 +180,17 @@
     (function () {
         AFL.renderNav("game_finder");
 
-        let meta = null, columns = [], players = [];
+        let meta = null, baseColumns = [], columns = [], players = [];
         let statCols = [];
         let visibleCols = new Set();
         let currentResults = [];
         let sortKey = "disp", sortDir = "desc";
+
+        const AGE_DEF = {
+            key: "age", label: "Player Age at Match", group: "avg",
+            decimals: 1, isRate: true, isPct: false, category: "Player Profile", better: "neutral",
+            tooltip: "Player age in years on the exact date of the match."
+        };
 
         const COL_PRESETS = {
             overview: new Set(["age","disp","k","hb","mk","g","b","pts","tk","cl","mg","si","int","tde","af","rat"]),
@@ -182,6 +217,13 @@
             exportBtn: document.getElementById("exportBtn"),
             addRuleBtn: document.getElementById("addRuleBtn"),
             clearRulesBtn: document.getElementById("clearRulesBtn"),
+            csStatA: document.getElementById("csStatA"),
+            csOp: document.getElementById("csOp"),
+            csStatB: document.getElementById("csStatB"),
+            csName: document.getElementById("csName"),
+            addCustomBtn: document.getElementById("addCustomBtn"),
+            customStatsList: document.getElementById("customStatsList"),
+            customCountLabel: document.getElementById("customCountLabel"),
             columnCheckboxes: document.getElementById("columnCheckboxes"),
             colCountLabel: document.getElementById("colCountLabel"),
             statusText: document.getElementById("statusText"),
@@ -189,16 +231,78 @@
             gfBody: document.getElementById("gfBody"),
         };
 
+        function refreshStatCols() {
+            columns = AFL.getMergedColumns(baseColumns);
+            statCols = [AGE_DEF, ...columns.filter(c => c.group === "avg" && c.key !== "gp" && c.key !== "tog")];
+        }
+
+        function updateColCountLabel() {
+            els.colCountLabel.textContent = visibleCols.size === statCols.length
+                ? `All ${statCols.length}`
+                : `${visibleCols.size} / ${statCols.length}`;
+        }
+
+        function rebuildColumnCheckboxes() {
+            els.columnCheckboxes.innerHTML = "";
+            statCols.forEach(col => {
+                const lbl = document.createElement("label");
+                const cb = document.createElement("input");
+                cb.type = "checkbox";
+                cb.checked = visibleCols.has(col.key);
+                cb.dataset.colKey = col.key;
+                cb.addEventListener("change", () => {
+                    if (cb.checked) visibleCols.add(col.key);
+                    else visibleCols.delete(col.key);
+                    updateColCountLabel();
+                    sortAndRender();
+                });
+                lbl.appendChild(cb);
+                lbl.appendChild(document.createTextNode(col.label));
+                els.columnCheckboxes.appendChild(lbl);
+            });
+            updateColCountLabel();
+        }
+
+        function syncRuleStatDropdowns() {
+            const optionsHtml = statCols.map(c => `<option value="${c.key}">${AFL.escapeHtml(c.label)}</option>`).join("");
+            els.rulesList.querySelectorAll(".rule-stat").forEach(sel => {
+                const prev = sel.value;
+                sel.innerHTML = optionsHtml;
+                if (statCols.some(c => c.key === prev)) sel.value = prev;
+            });
+        }
+
+        function renderCustomStatsList() {
+            const list = AFL.getCustomStats();
+            els.customCountLabel.textContent = String(list.length);
+            els.customStatsList.innerHTML = list.map(cs => `
+                <span class="custom-pill">
+                    <span>${AFL.escapeHtml(cs.label)}</span>
+                    <button type="button" data-del-cs="${cs.key}" title="Remove">&times;</button>
+                </span>
+            `).join("");
+
+            els.customStatsList.querySelectorAll("button[data-del-cs]").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const key = btn.dataset.delCs;
+                    AFL.saveCustomStats(AFL.getCustomStats().filter(x => x.key !== key));
+                    visibleCols.delete(key);
+                    if (sortKey === key) sortKey = "disp";
+                    refreshStatCols();
+                    rebuildColumnCheckboxes();
+                    syncRuleStatDropdowns();
+                    renderCustomStatsList();
+                    runQuery();
+                });
+            });
+        }
+
         function addRuleRow(key = "disp", op = "gte", val = "") {
-            // Remove the empty placeholder if present
             const emptyNotice = els.rulesList.querySelector(".empty-rules-notice");
-            if (emptyNotice) {
-                emptyNotice.remove();
-            }
+            if (emptyNotice) emptyNotice.remove();
 
             const row = document.createElement("div");
             row.className = "rule-row";
-
             const optionsHtml = statCols.map(c =>
                 `<option value="${c.key}" ${c.key === key ? "selected" : ""}>${AFL.escapeHtml(c.label)}</option>`
             ).join("");
@@ -225,25 +329,6 @@
             });
 
             els.rulesList.appendChild(row);
-        }
-
-        function extractStatValue(r, idxMap, statKey, dob) {
-            if (statKey === "age") return AFL.calcAge(dob, r[2]);
-            const get = k => (idxMap[k] !== undefined) ? r[AFL.STAT_OFFSET + idxMap[k]] : null;
-            if (statKey === "pts") { const g = get("g"), b = get("b"); return (g !== null && b !== null) ? g * 6 + b : null; }
-            if (statKey === "fk_diff") { const ff = get("ff"), fa = get("fa"); return (ff !== null && fa !== null) ? ff - fa : null; }
-            if (statKey === "ineff_disp") { const d = get("disp"), ed = get("ed"); return (d !== null && ed !== null) ? d - ed : null; }
-            if (statKey === "uncont_mk") { const mk = get("mk"), cm = get("cm"); return (mk !== null && cm !== null) ? mk - cm : null; }
-            if (statKey === "tga") { const g = get("g"), sag = get("sag"); return (g !== null && sag > 0) ? (g / sag) * 100 : null; }
-            if (statKey === "tde") { const ed = get("ed"), d = get("disp"); return (ed !== null && d > 0) ? (ed / d) * 100 : null; }
-            if (statKey === "mg_per_disp") { const mg = get("mg"), d = get("disp"); return (mg !== null && d > 0) ? mg / d : null; }
-            return get(statKey);
-        }
-
-        function updateColCountLabel() {
-            els.colCountLabel.textContent = visibleCols.size === statCols.length
-                ? `All ${statCols.length}`
-                : `${visibleCols.size} / ${statCols.length}`;
         }
 
         async function runQuery(e) {
@@ -276,27 +361,21 @@
             const rankMethod = els.rankMethodSelect.value;
             const search = els.playerSearch.value.trim().toLowerCase();
 
-            // Collect dynamic rules
-            const ruleRows = els.rulesList.querySelectorAll(".rule-row");
             const criteria = [];
-            ruleRows.forEach(row => {
+            els.rulesList.querySelectorAll(".rule-row").forEach(row => {
                 const stat = row.querySelector(".rule-stat").value;
                 const op = row.querySelector(".rule-op").value;
                 const valStr = row.querySelector(".rule-val").value.trim();
-                if (valStr !== "") {
-                    criteria.push({ stat, op, num: Number(valStr) });
-                }
+                if (valStr !== "") criteria.push({ stat, op, num: Number(valStr) });
             });
 
-            // If user added rules for stats not currently visible, ensure those stats become visible
             criteria.forEach(c => visibleCols.add(c.stat));
-            els.columnCheckboxes.querySelectorAll("input").forEach(cb => {
-                cb.checked = visibleCols.has(cb.dataset.colKey);
-            });
-            updateColCountLabel();
+            rebuildColumnCheckboxes();
 
             const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const baseAvgCols = baseColumns.filter(c => c.group === "avg");
+            const customStats = AFL.getCustomStats();
             const found = [];
 
             for (let yi = 0; yi < years.length; yi++) {
@@ -323,11 +402,7 @@
                     const p = players[r[0]];
                     if (search && !p[1].toLowerCase().includes(search)) continue;
 
-                    const dob = p[5];
-                    const vals = {};
-                    for (const c of statCols) {
-                        vals[c.key] = extractStatValue(r, idxMap, c.key, dob);
-                    }
+                    const vals = AFL.extractSingleGameValues(r, idxMap, baseAvgCols, customStats, p[5]);
 
                     let ok = true;
                     for (const crit of criteria) {
@@ -367,14 +442,12 @@
                 let va, vb;
                 if (sortKey === "name") { va = a.name; vb = b.name; }
                 else if (sortKey === "date") { va = a.date; vb = b.date; }
+                else if (sortKey === "round") { va = a.round; vb = b.round; }
                 else if (sortKey === "team") { va = a.team; vb = b.team; }
                 else if (sortKey === "opp") { va = a.opp; vb = b.opp; }
                 else if (sortKey === "venue") { va = a.venue; vb = b.venue; }
                 else if (sortKey === "res") { va = a.mar ?? -999; vb = b.mar ?? -999; }
-                else {
-                    va = a.vals[sortKey];
-                    vb = b.vals[sortKey];
-                }
+                else { va = a.vals[sortKey]; vb = b.vals[sortKey]; }
 
                 if (va === null || va === undefined) return 1;
                 if (vb === null || vb === undefined) return -1;
@@ -389,7 +462,6 @@
             const displayRows = currentResults.slice(0, maxRows);
             const activeCols = statCols.filter(c => visibleCols.has(c.key));
 
-            // Build headers with sort indicator
             const baseCols = [
                 { key: "name", label: "Player", align: "left", sticky: true },
                 { key: "date", label: "Date", align: "left" },
@@ -415,15 +487,13 @@
             headHtml += "</tr>";
             els.gfHead.innerHTML = headHtml;
 
-            AFL.bindTooltipEvents(els.gfHead, new Map(columns.map(c => [c.key, c])));
+            AFL.bindTooltipEvents(els.gfHead, new Map(statCols.map(c => [c.key, c])));
 
-            // Interactive sort click on headers
             els.gfHead.querySelectorAll("th[data-key]").forEach(th => {
                 th.addEventListener("click", () => {
                     const key = th.dataset.key;
-                    if (sortKey === key) {
-                        sortDir = sortDir === "desc" ? "asc" : "desc";
-                    } else {
+                    if (sortKey === key) sortDir = sortDir === "desc" ? "asc" : "desc";
+                    else {
                         sortKey = key;
                         const isStr = ["name", "date", "round", "team", "opp", "venue"].includes(key);
                         sortDir = isStr ? "asc" : "desc";
@@ -442,7 +512,7 @@
                 const cells = activeCols.map(c => {
                     const v = x.vals[c.key];
                     if (v === null || v === undefined) return "<td>&mdash;</td>";
-                    const dec = (c.key === "age") ? 1 : ((c.derived || c.isRate) ? c.decimals : 0);
+                    const dec = (c.key === "age") ? 1 : ((c.derived || c.custom || c.isRate) ? c.decimals : 0);
                     return `<td>${Number(v).toFixed(dec)}</td>`;
                 }).join("");
 
@@ -464,50 +534,53 @@
         async function boot() {
             try {
                 const core = await AFL.loadCore();
-                meta = core.meta; columns = core.columns; players = core.players;
+                meta = core.meta; baseColumns = core.columns; players = core.players;
+                refreshStatCols();
 
-                // Add Age as a searchable/sortable stat
-                const ageDef = { key: "age", label: "Player Age at Match", group: "avg", decimals: 1, isRate: true, category: "Player Profile", better: "neutral", tooltip: "Player age in years on the exact date of the match." };
-                statCols = [ageDef, ...columns.filter(c => c.group === "avg" && c.key !== "gp" && c.key !== "tog")];
-
-                // Populate Seasons
                 meta.seasons.forEach(y => {
-                    els.fromYear.add(new Option(y, y, y === 2012, y === 2012));
+                    els.fromYear.add(new Option(y, y, y === meta.seasons[0], y === meta.seasons[0]));
                     els.toYear.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
                 });
-                // Populate Teams / Opponents / Venues
                 meta.teams.forEach((t, i) => {
                     els.teamSel.add(new Option(t, i));
                     els.oppSel.add(new Option(t, i));
                 });
                 meta.venues.forEach((v, i) => els.venueSel.add(new Option(v, i)));
 
-                // Populate Column Visibility Checkboxes
-                visibleCols = new Set(statCols.map(c => c.key));
-                statCols.forEach(col => {
-                    const lbl = document.createElement("label");
-                    const cb = document.createElement("input");
-                    cb.type = "checkbox";
-                    cb.checked = true;
-                    cb.dataset.colKey = col.key;
-                    cb.addEventListener("change", () => {
-                        if (cb.checked) visibleCols.add(col.key);
-                        else visibleCols.delete(col.key);
-                        updateColCountLabel();
-                        sortAndRender();
-                    });
-                    lbl.appendChild(cb);
-                    lbl.appendChild(document.createTextNode(col.label));
-                    els.columnCheckboxes.appendChild(lbl);
+                const selectableStats = baseColumns.filter(c => c.group === "avg" && c.key !== "gp");
+                selectableStats.forEach(c => {
+                    els.csStatA.add(new Option(c.label, c.key, c.key === "si", c.key === "si"));
+                    els.csStatB.add(new Option(c.label, c.key, c.key === "disp", c.key === "disp"));
                 });
-                updateColCountLabel();
 
-                // Presets
+                els.addCustomBtn.addEventListener("click", () => {
+                    const a = els.csStatA.value, op = els.csOp.value, b = els.csStatB.value;
+                    const labelA = baseColumns.find(c => c.key === a).label;
+                    const labelB = baseColumns.find(c => c.key === b).label;
+                    const label = els.csName.value.trim() || `${labelA} ${op} ${labelB}`;
+                    const key = `custom_${Date.now()}`;
+                    const list = AFL.getCustomStats();
+                    list.push({ key, label, a, op, b });
+                    AFL.saveCustomStats(list);
+                    els.csName.value = "";
+                    refreshStatCols();
+                    visibleCols.add(key);
+                    rebuildColumnCheckboxes();
+                    syncRuleStatDropdowns();
+                    renderCustomStatsList();
+                    runQuery();
+                });
+
+                visibleCols = new Set(statCols.map(c => c.key));
+                rebuildColumnCheckboxes();
+                renderCustomStatsList();
+
                 document.querySelectorAll(".col-preset").forEach(btn => {
                     btn.addEventListener("click", () => {
                         document.querySelectorAll(".col-preset").forEach(b => b.classList.remove("active"));
                         btn.classList.add("active");
                         const setKey = btn.dataset.colset;
+                        const customKeys = AFL.getCustomStats().map(x => x.key);
 
                         if (setKey === "all") {
                             visibleCols = new Set(statCols.map(c => c.key));
@@ -516,27 +589,20 @@
                             els.rulesList.querySelectorAll(".rule-stat").forEach(s => activeKeys.add(s.value));
                             visibleCols = activeKeys;
                         } else if (COL_PRESETS[setKey]) {
-                            visibleCols = new Set(COL_PRESETS[setKey]);
+                            visibleCols = new Set([...COL_PRESETS[setKey], ...customKeys]);
                         }
-
-                        els.columnCheckboxes.querySelectorAll("input").forEach(cb => {
-                            cb.checked = visibleCols.has(cb.dataset.colKey);
-                        });
-                        updateColCountLabel();
+                        rebuildColumnCheckboxes();
                         sortAndRender();
                     });
                 });
 
-                // Rule buttons
                 els.addRuleBtn.addEventListener("click", () => addRuleRow("disp", "gte", ""));
                 els.clearRulesBtn.addEventListener("click", () => {
                     els.rulesList.innerHTML = '<span class="empty-rules-notice" style="color:#777; font-size:12px;">No stat rules applied. (All games match)</span>';
                 });
 
-                // Default starting rules: Goals >= 5
                 addRuleRow("g", "gte", "5");
 
-                // Search & export
                 els.runBtn.addEventListener("click", runQuery);
                 els.maxRows.addEventListener("change", sortAndRender);
                 els.exportBtn.addEventListener("click", () => {
@@ -546,7 +612,10 @@
                         x.name, x.date, x.round, x.team, x.opp,
                         x.resCode === 1 ? "W" : (x.resCode === 0 ? "L" : (x.resCode === 2 ? "D" : "—")),
                         x.mar, x.venue,
-                        ...activeCols.map(c => x.vals[c.key])
+                        ...activeCols.map(c => {
+                            const dec = (c.key === "age") ? 1 : ((c.derived || c.custom || c.isRate) ? c.decimals : 0);
+                            return AFL.formatCsvNum(x.vals[c.key], c, dec);
+                        })
                     ]);
                     AFL.downloadCsv("afl_game_finder.csv", headers, rows);
                 });
