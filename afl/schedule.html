@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AFL Schedule & Box Scores | Sports Reference Hub</title>
-    <link rel="stylesheet" href="./styles.css">
+    <link rel="stylesheet" href="./styles.css?v=5">
 </head>
 <body>
     <div id="aflHeader"></div>
     <h1>AFL Match Schedule &amp; Box Scores</h1>
-    <p class="subtitle">Browse match results by season, round, or club. Click "Box Score" on any match to inspect player stats.</p>
+    <p class="subtitle">Browse match results by season, round, or club. Click "View" on any match to inspect player stats.</p>
 
     <div class="filter-panel">
         <div class="filter-row">
@@ -47,7 +47,7 @@
         </div>
     </div>
 
-    <script src="./shared.js"></script>
+    <script src="./shared.js?v=5"></script>
     <script>
     (function () {
         AFL.renderNav("schedule");
@@ -118,8 +118,8 @@
             AFL.bindTooltipEvents(document.getElementById("boxHead"), new Map(columns.map(c => [c.key, c])));
 
             const mRows = currentStats.filter(r => r[1] === mIdx).sort((a, b) => {
-                if (a[6] !== b[6]) return b[6] - a[6]; // Home team first
-                return (b[10 + idxMap["disp"]] ?? 0) - (a[10 + idxMap["disp"]] ?? 0);
+                if (a[6] !== b[6]) return b[6] - a[6];
+                return (b[AFL.STAT_OFFSET + idxMap["disp"]] ?? 0) - (a[AFL.STAT_OFFSET + idxMap["disp"]] ?? 0);
             });
 
             const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";

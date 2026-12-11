@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AFL Player Career | Sports Reference Hub</title>
-    <link rel="stylesheet" href="./styles.css">
+    <link rel="stylesheet" href="./styles.css?v=5">
     <style>
         .pct-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
         .pct-bar-bg { width: 64px; height: 8px; background: #e4e4e4; border: 1px solid #ccc; display: inline-block; text-align: left; }
@@ -19,7 +19,6 @@
     <div id="aflHeader"></div>
     <div id="bioCard" class="bio-card">Loading player profile...</div>
 
-    <!-- Top Section: Windowed Vertical Stat Profile & Percentiles -->
     <div class="filter-panel">
         <div class="filter-row">
             <div class="filter-group">
@@ -71,7 +70,6 @@
         </table>
     </div>
 
-    <!-- Existing Career Season-by-Season Table -->
     <div class="status-bar">
         <h2>Career Season-by-Season Stats</h2>
         <div class="filter-group">
@@ -91,7 +89,6 @@
         </table>
     </div>
 
-    <!-- Existing Game-by-Game Match Log -->
     <div class="status-bar">
         <h2>Game-by-Game Match Log</h2>
         <div class="filter-group">
@@ -107,7 +104,7 @@
         </table>
     </div>
 
-    <script src="./shared.js"></script>
+    <script src="./shared.js?v=5"></script>
     <script>
     (function () {
         AFL.renderNav("players");
@@ -186,7 +183,6 @@
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
             const togPos = AFL.STAT_OFFSET + idxMap["tog"];
 
-            // Gather candidate rows across all seasons (TOG > 0)
             let fromDate = meta.min_date, toDate = meta.max_date, lastNGames = null;
             let windowLabel = "";
 
@@ -220,7 +216,6 @@
                 windowLabel = `${fromDate} to ${toDate}`;
             }
 
-            // Collect rows by player within [fromDate, toDate]
             const byPlayerRows = new Map();
             for (const yr of meta.seasons) {
                 const yrStart = `${yr}-01-01`, yrEnd = `${yr}-12-31`;
@@ -235,7 +230,6 @@
                 }
             }
 
-            // If Last N Games, slice each player's last N chronological games
             if (lastNGames !== null) {
                 for (const [pIdx, pRows] of byPlayerRows.entries()) {
                     pRows.sort((a, b) => a[2].localeCompare(b[2]));
@@ -250,7 +244,6 @@
                 return;
             }
 
-            // Aggregate target player & all qualifying comparison players
             const aggOne = rows => {
                 const sums = new Float64Array(statKeys.length), cnts = new Int32Array(statKeys.length);
                 for (const r of rows) {
@@ -268,9 +261,7 @@
                 if (pRows.length < minPoolGp) continue;
                 const agg = (pIdx === playerIdx) ? targetAgg : aggOne(pRows);
                 leaguePool.push(agg);
-                if (playerPos && (players[pIdx][2] || "") === playerPos) {
-                    posPool.push(agg);
-                }
+                if (playerPos && (players[pIdx][2] || "") === playerPos) posPool.push(agg);
             }
 
             document.getElementById("profileStatus").textContent =

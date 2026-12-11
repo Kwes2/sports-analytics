@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AFL Player Stats & Splits | Sports Reference Hub</title>
-    <link rel="stylesheet" href="./styles.css">
+    <link rel="stylesheet" href="./styles.css?v=5">
     <style>
         .custom-pill {
             display: inline-flex;
@@ -195,7 +195,7 @@
         </table>
     </div>
 
-    <script src="./shared.js"></script>
+    <script src="./shared.js?v=5"></script>
     <script>
     (function () {
         AFL.renderNav("players");
@@ -291,8 +291,7 @@
             els.customStatsList.querySelectorAll("button[data-del-cs]").forEach(btn => {
                 btn.addEventListener("click", () => {
                     const key = btn.dataset.delCs;
-                    const next = AFL.getCustomStats().filter(x => x.key !== key);
-                    AFL.saveCustomStats(next);
+                    AFL.saveCustomStats(AFL.getCustomStats().filter(x => x.key !== key));
                     visibleCols.delete(key);
                     if (sortCol === key) sortCol = "disp";
                     columns = AFL.getMergedColumns(baseColumns);
@@ -338,7 +337,6 @@
             buildTeamGrid(els.oppCheckboxes, selectedOpps, () => { updateCountLabels(); refreshTable(); });
             updateCountLabels();
 
-            // Custom stat dropdowns
             const selectableStats = baseColumns.filter(c => c.group === "avg" && c.key !== "gp");
             selectableStats.forEach(c => {
                 els.csStatA.add(new Option(c.label, c.key, c.key === "si", c.key === "si"));

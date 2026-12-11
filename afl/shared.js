@@ -91,7 +91,6 @@ window.AFL = (function () {
         return true;
     }
 
-    // ---- Custom User-Defined Stats ----
     function getCustomStats() {
         try {
             const raw = localStorage.getItem(CUSTOM_STATS_KEY);
@@ -169,7 +168,6 @@ window.AFL = (function () {
         const avgCols = allColumns.filter(c => c.group === "avg" && c.key !== "gp");
         const out = { gp };
 
-        // Track raw span totals for counting stats (used by derived + custom ratio stats)
         const spanTotals = {};
         const spanCounts = {};
 
@@ -212,7 +210,6 @@ window.AFL = (function () {
         out.tde = (edS !== null && dispS > 0) ? (edS / dispS) * 100 : null;
         out.mg_per_disp = (mgS !== null && dispS > 0) ? (mgS / dispS) : null;
 
-        // Custom user stats
         for (const col of avgCols) {
             if (!col.custom) continue;
             const tA = spanTotals[col.a], tB = spanTotals[col.b];

@@ -51,9 +51,7 @@ header {
     border: 1px solid #ccc;
     background: #f6f6f6;
 }
-.sub-nav-links a:hover {
-    background: #e6e6e6;
-}
+.sub-nav-links a:hover { background: #e6e6e6; }
 .sub-nav-links a.active {
     background: #0056b3;
     color: #fff;
@@ -114,7 +112,7 @@ button {
     cursor: pointer;
 }
 button:hover { background: #dcdcdc; }
-button.preset-btn.active, button.col-preset.active {
+button.preset-btn.active, button.col-preset.active, button.sort-preset.active {
     background: #333;
     color: #fff;
     border-color: #333;
@@ -183,9 +181,7 @@ thead tr.col-row th {
     cursor: pointer;
     user-select: none;
 }
-thead tr.single-head th {
-    top: 0 !important;
-}
+thead tr.single-head th { top: 0 !important; }
 thead tr.col-row th.left { text-align: left; }
 thead tr.col-row th:hover { background: #e0e0e0; }
 thead tr.col-row th.sorted { background: #d5e2f2; color: #000; }
@@ -221,6 +217,10 @@ tbody tr.total-row td { background: #eaeaea !important; font-weight: bold; borde
 .section-divider { border-left: 2px solid #888 !important; }
 .win-badge { color: #146c2e; font-weight: bold; }
 .loss-badge { color: #a11d1d; font-weight: bold; }
+.draw-badge { color: #8a6d3b; font-weight: bold; }
+.diff-pos { color: #146c2e; font-weight: 600; }
+.diff-neg { color: #a11d1d; font-weight: 600; }
+.quick-search-input { width: 175px; font-weight: normal; }
 
 .bio-card {
     border: 1px solid #bbb;
@@ -255,6 +255,3 @@ tbody tr.total-row td { background: #eaeaea !important; font-weight: bold; borde
 .dir-higher { color: #8be28b; }
 .dir-lower { color: #ff9c9c; }
 .dir-neutral { color: #cccccc; }
-.diff-pos { color: #146c2e; font-weight: 600; }
-.diff-neg { color: #a11d1d; font-weight: 600; }
-.quick-search-input { width: 175px; font-weight: normal; }

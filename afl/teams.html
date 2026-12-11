@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AFL Clubs & Ladder | Sports Reference Hub</title>
-    <link rel="stylesheet" href="./styles.css">
+    <link rel="stylesheet" href="./styles.css?v=5">
 </head>
 <body>
     <div id="aflHeader"></div>
@@ -47,7 +47,7 @@
         </table>
     </div>
 
-    <script src="./shared.js"></script>
+    <script src="./shared.js?v=5"></script>
     <script>
     (function () {
         AFL.renderNav("teams");
@@ -59,7 +59,6 @@
             const stage = document.getElementById("stageSel").value;
             const [matches, stats] = await Promise.all([AFL.loadSeasonMatches(yr), AFL.loadSeasonStats(yr)]);
 
-            // 1. Ladder from matches
             const ladder = new Map();
             const ensureTeam = tIdx => {
                 if (!ladder.has(tIdx)) ladder.set(tIdx, { tIdx, p: 0, w: 0, l: 0, d: 0, pts: 0, pf: 0, pa: 0 });
@@ -90,7 +89,6 @@
                 <td><b>${x.pts}</b></td><td>${x.pf}</td><td>${x.pa}</td><td>${x.pct.toFixed(1)}%</td>
             </tr>`).join("");
 
-            // 2. Team per-game totals averaged across matches
             const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
             const matchTeamTotals = new Map();
