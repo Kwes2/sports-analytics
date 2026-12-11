@@ -25,6 +25,14 @@
             font-size: 14px;
             border-bottom: 1px solid #ddd;
             padding-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .selected-tag {
+            font-size: 12px;
+            font-weight: normal;
+            color: #0056b3;
         }
         .player-box .row {
             display: flex;
@@ -32,6 +40,46 @@
             gap: 6px 10px;
             align-items: center;
             margin-bottom: 6px;
+        }
+        .search-wrap {
+            position: relative;
+            flex: 1;
+            min-width: 240px;
+        }
+        .search-wrap input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 4px 6px;
+        }
+        .shortlist {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            z-index: 50;
+            background: #fff;
+            border: 1px solid #666;
+            max-height: 240px;
+            overflow-y: auto;
+            box-shadow: 2px 4px 8px rgba(0,0,0,0.18);
+            display: none;
+        }
+        .shortlist-item {
+            padding: 5px 8px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .shortlist-item:hover {
+            background: #e9f2fc;
+        }
+        .shortlist-item .sl-name {
+            font-weight: bold;
+            color: #004499;
+        }
+        .shortlist-item .sl-meta {
+            color: #555;
+            font-size: 11px;
         }
         .center-controls {
             display: flex;
@@ -57,10 +105,17 @@
             font-size: 12px;
             line-height: 1.5;
         }
-        .winner-val {
-            color: #146c2e;
+
+        /* Soft shaded box for winning cell */
+        tbody td.winner-val {
+            background-color: #dff0e2 !important;
+            color: #154724;
             font-weight: bold;
         }
+        tbody tr:hover td.winner-val {
+            background-color: #cde6d2 !important;
+        }
+
         .pct-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
         .pct-bar-bg { width: 58px; height: 8px; background: #e4e4e4; border: 1px solid #ccc; display: inline-block; text-align: left; }
         .pct-bar-fill { height: 100%; display: block; }
@@ -74,22 +129,26 @@
     <div id="aflHeader"></div>
 
     <h1>AFL Player Comparison</h1>
-    <p class="subtitle">Compare any two players across the same or different seasons/windows. Percentiles are ranked against all qualifying players within each player's own selected window.</p>
+    <p class="subtitle">Search any player by name or ID, choose each player's own season or date window, and compare stats alongside era-specific League Percentiles.</p>
 
     <div class="filter-panel">
         <div class="compare-grid">
             <!-- Player A Controls -->
             <div class="player-box">
-                <h3>Player A</h3>
+                <h3>
+                    <span>Player A</span>
+                    <span class="selected-tag" id="tagA">Loading...</span>
+                </h3>
                 <div class="row">
-                    <input type="text" id="searchA" placeholder="Search Player A..." style="width: 150px;">
-                    <select id="selectA" style="flex: 1; min-width: 190px;"></select>
+                    <div class="search-wrap">
+                        <input type="text" id="searchA" placeholder="Type name or ID (e.g. dustin, kennedy, CD_I...)" autocomplete="off">
+                        <div class="shortlist" id="listA"></div>
+                    </div>
                 </div>
                 <div class="row">
                     <label for="winA"><b>Window:</b></label>
                     <select id="winA">
                         <option value="season">Specific Season</option>
-                        <option value="auto">Latest Active Season</option>
                         <option value="career">Career (All Seasons)</option>
                         <option value="last5w">Last 5 Weeks (35 Days)</option>
                         <option value="last10w">Last 10 Weeks (70 Days)</option>
@@ -126,16 +185,20 @@
 
             <!-- Player B Controls -->
             <div class="player-box">
-                <h3>Player B</h3>
+                <h3>
+                    <span>Player B</span>
+                    <span class="selected-tag" id="tagB">Loading...</span>
+                </h3>
                 <div class="row">
-                    <input type="text" id="searchB" placeholder="Search Player B..." style="width: 150px;">
-                    <select id="selectB" style="flex: 1; min-width: 190px;"></select>
+                    <div class="search-wrap">
+                        <input type="text" id="searchB" placeholder="Type name or ID (e.g. dustin, kennedy, CD_I...)" autocomplete="off">
+                        <div class="shortlist" id="listB"></div>
+                    </div>
                 </div>
                 <div class="row">
                     <label for="winB"><b>Window:</b></label>
                     <select id="winB">
                         <option value="season">Specific Season</option>
-                        <option value="auto">Latest Active Season</option>
                         <option value="career">Career (All Seasons)</option>
                         <option value="last5w">Last 5 Weeks (35 Days)</option>
                         <option value="last10w">Last 10 Weeks (70 Days)</option>
@@ -160,6 +223,7 @@
 
     <div class="status-bar">
         <span id="statusText">Loading player list...</span>
+        <span id="indexStatus" style="color:#666;"></span>
     </div>
 
     <div class="table-wrap" style="max-height: 72vh;">
@@ -175,20 +239,24 @@
         AFL.renderNav("compare");
 
         let meta = null, baseColumns = [], columns = [], players = [];
-        let playerListSorted = [];
+        let playerIndex = []; // [{ idx, pid, name, pos, debut, teamsStr, seasons: [] }]
+        let playerSeasonsMap = new Map(); // pIdx -> { seasons: Set, teams: Set }
+        let selectedIdxA = 0, selectedIdxB = 1;
         let lastExportRows = [], lastHeaders = [];
 
         const els = {
+            tagA: document.getElementById("tagA"),
             searchA: document.getElementById("searchA"),
-            selectA: document.getElementById("selectA"),
+            listA: document.getElementById("listA"),
             winA: document.getElementById("winA"),
             seasonA: document.getElementById("seasonA"),
             customDatesA: document.getElementById("customDatesA"),
             fromA: document.getElementById("fromA"),
             toA: document.getElementById("toA"),
 
+            tagB: document.getElementById("tagB"),
             searchB: document.getElementById("searchB"),
-            selectB: document.getElementById("selectB"),
+            listB: document.getElementById("listB"),
             winB: document.getElementById("winB"),
             seasonB: document.getElementById("seasonB"),
             customDatesB: document.getElementById("customDatesB"),
@@ -204,6 +272,7 @@
             bioA: document.getElementById("bioA"),
             bioB: document.getElementById("bioB"),
             statusText: document.getElementById("statusText"),
+            indexStatus: document.getElementById("indexStatus"),
             cmpHead: document.getElementById("cmpHead"),
             cmpBody: document.getElementById("cmpBody"),
         };
@@ -214,26 +283,126 @@
             return d.toISOString().slice(0, 10);
         }
 
-        function filterPlayerSelect(selectEl, query, preserveIdx) {
+        function getPlayerSeasons(pIdx) {
+            const info = playerSeasonsMap.get(pIdx);
+            if (info && info.seasons.size > 0) {
+                return [...info.seasons].sort((a, b) => b - a);
+            }
+            return [...meta.seasons].reverse();
+        }
+
+        function getPlayerTeamsStr(pIdx) {
+            const info = playerSeasonsMap.get(pIdx);
+            if (info && info.teams.size > 0) {
+                return [...info.teams].map(tIdx => meta.teams[tIdx]).filter(Boolean).join(" / ");
+            }
+            return "";
+        }
+
+        function populateSeasonDropdown(pIdx, seasonEl, keepVal = null) {
+            const seasons = getPlayerSeasons(pIdx);
+            seasonEl.innerHTML = "";
+            seasons.forEach(y => seasonEl.add(new Option(y, y)));
+            if (keepVal && seasons.includes(Number(keepVal))) {
+                seasonEl.value = String(keepVal);
+            } else if (seasons.length > 0) {
+                seasonEl.value = String(seasons[0]); // Default to player's latest played season
+            }
+        }
+
+        function setSelectedPlayer(side, pIdx, shouldCompare = true) {
+            const p = players[pIdx];
+            if (!p) return;
+            const teamsStr = getPlayerTeamsStr(pIdx);
+            const seasons = getPlayerSeasons(pIdx);
+            const spanStr = seasons.length > 1 ? `${seasons[seasons.length - 1]}–${seasons[0]}` : (seasons[0] || "");
+            const tagText = `${p[1]}${teamsStr ? ` (${teamsStr}, ${spanStr})` : ""} [${p[0]}]`;
+
+            if (side === "A") {
+                selectedIdxA = pIdx;
+                els.tagA.textContent = tagText;
+                els.searchA.value = p[1];
+                populateSeasonDropdown(pIdx, els.seasonA);
+            } else {
+                selectedIdxB = pIdx;
+                els.tagB.textContent = tagText;
+                els.searchB.value = p[1];
+                populateSeasonDropdown(pIdx, els.seasonB);
+            }
+            if (shouldCompare) runCompare();
+        }
+
+        function renderShortlist(side, query) {
+            const listEl = side === "A" ? els.listA : els.listB;
             const q = query.trim().toLowerCase();
-            const currentVal = preserveIdx !== undefined ? preserveIdx : Number(selectEl.value);
-            selectEl.innerHTML = "";
-            const matches = q
-                ? playerListSorted.filter(x => x.label.toLowerCase().includes(q))
-                : playerListSorted;
-            const capped = matches.slice(0, 300);
-            let foundCurrent = false;
-            for (const item of capped) {
-                const opt = new Option(item.label, item.idx);
-                if (item.idx === currentVal) { opt.selected = true; foundCurrent = true; }
-                selectEl.add(opt);
+
+            let matches = q
+                ? playerIndex.filter(x =>
+                    x.nameLower.includes(q) ||
+                    x.pidLower.includes(q) ||
+                    x.teamsLower.includes(q)
+                )
+                : playerIndex.slice(0, 40);
+
+            matches = matches.slice(0, 50);
+
+            if (matches.length === 0) {
+                listEl.innerHTML = '<div class="shortlist-item" style="color:#777;">No matching players found</div>';
+                listEl.style.display = "block";
+                return;
             }
-            if (!foundCurrent && currentVal >= 0 && players[currentVal]) {
-                const p = players[currentVal];
-                const opt = new Option(`${p[1]} (${p[2] || "—"})`, currentVal);
-                opt.selected = true;
-                selectEl.prepend(opt);
-            }
+
+            listEl.innerHTML = matches.map(m => {
+                const seasons = getPlayerSeasons(m.idx);
+                const span = playerSeasonsMap.has(m.idx)
+                    ? (seasons.length > 1 ? `${seasons[seasons.length - 1]}–${seasons[0]}` : `${seasons[0]}`)
+                    : (m.debut ? `Debut ${m.debut}` : "");
+                const teams = getPlayerTeamsStr(m.idx);
+                const metaParts = [teams, span, m.pos, m.pid].filter(Boolean).join(" · ");
+                return `
+                    <div class="shortlist-item" data-pidx="${m.idx}">
+                        <div class="sl-name">${AFL.escapeHtml(m.name)}</div>
+                        <div class="sl-meta">${AFL.escapeHtml(metaParts)}</div>
+                    </div>
+                `;
+            }).join("");
+
+            listEl.style.display = "block";
+
+            listEl.querySelectorAll(".shortlist-item[data-pidx]").forEach(item => {
+                item.addEventListener("mousedown", e => {
+                    e.preventDefault(); // Prevent blur from closing before click registers
+                    const pIdx = Number(item.dataset.pidx);
+                    listEl.style.display = "none";
+                    setSelectedPlayer(side, pIdx, true);
+                });
+            });
+        }
+
+        function bindSearchBox(side, searchEl, listEl) {
+            searchEl.addEventListener("focus", () => {
+                // If box currently holds the full selected player's name, show shortlist of all or clear easily
+                const currName = players[side === "A" ? selectedIdxA : selectedIdxB]?.[1] || "";
+                const q = searchEl.value === currName ? "" : searchEl.value;
+                renderShortlist(side, q);
+            });
+            searchEl.addEventListener("input", () => renderShortlist(side, searchEl.value));
+            searchEl.addEventListener("keydown", e => {
+                if (e.key === "Enter") {
+                    const first = listEl.querySelector(".shortlist-item[data-pidx]");
+                    if (first) {
+                        e.preventDefault();
+                        const pIdx = Number(first.dataset.pidx);
+                        listEl.style.display = "none";
+                        setSelectedPlayer(side, pIdx, true);
+                    }
+                } else if (e.key === "Escape") {
+                    listEl.style.display = "none";
+                }
+            });
+            searchEl.addEventListener("blur", () => {
+                setTimeout(() => { listEl.style.display = "none"; }, 120);
+            });
         }
 
         function computePercentile(val, poolVals, better) {
@@ -268,20 +437,6 @@
                 fromDate = `${yr}-01-01`;
                 toDate = `${yr}-12-31`;
                 label = `Season ${yr}`;
-            } else if (winType === "auto") {
-                // Find latest season where player appeared
-                for (let i = meta.seasons.length - 1; i >= 0; i--) {
-                    const yr = meta.seasons[i];
-                    const rows = await AFL.loadSeasonStats(yr);
-                    if (rows.some(r => r[0] === pIdx && r[togPos] > 0)) {
-                        yearsToLoad = [yr];
-                        fromDate = `${yr}-01-01`;
-                        toDate = `${yr}-12-31`;
-                        label = `Latest Season (${yr})`;
-                        break;
-                    }
-                }
-                if (yearsToLoad.length === 0) yearsToLoad = [meta.default_season];
             } else if (winType === "career") {
                 yearsToLoad = [...meta.seasons];
                 label = `Career (${meta.seasons[0]}–${meta.default_season})`;
@@ -292,7 +447,6 @@
                 yearsToLoad = meta.seasons.filter(y => y >= y1 && y <= y2);
                 label = `${fromDate} to ${toDate}`;
             } else {
-                // last5w, last10w, last5g, last10g: scan from latest season backwards to find player's latest date & games
                 const loadedAll = [];
                 let pLatestDate = null;
                 let pGameCount = 0;
@@ -310,7 +464,6 @@
                         pGameCount += pRows.length;
                         if (neededGames > 0 && pGameCount >= neededGames) break;
                         if (neededGames === 0 && pLatestDate) {
-                            // For weeks, also ensure previous season is loaded if latest date is within first 10 weeks of year
                             const cutoff = shiftDate(pLatestDate, winType === "last5w" ? -34 : -69);
                             if (Number(cutoff.slice(0, 4)) >= yr) break;
                         }
@@ -385,18 +538,18 @@
 
         function renderMiniBio(el, tag, p, res) {
             const age = AFL.calcAge(p[5], res.refDate);
-            const teamName = res.agg?._lastTeam || "—";
+            const teamName = res.agg?._lastTeam || getPlayerTeamsStr(res.pIdx) || "—";
             const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
             el.innerHTML = `
-                <div><b>${tag}:</b> <a class="player-link" href="./player.html?id=${encodeURIComponent(p[0])}${compQ}">${AFL.escapeHtml(p[1])}</a> (${AFL.escapeHtml(teamName)})</div>
+                <div><b>${tag}:</b> <a class="player-link" href="./player.html?id=${encodeURIComponent(p[0])}${compQ}">${AFL.escapeHtml(p[1])}</a> (${AFL.escapeHtml(teamName)}) · <span style="color:#666;">${AFL.escapeHtml(p[0])}</span></div>
                 <div><b>Window:</b> ${AFL.escapeHtml(res.label)} &mdash; <b>${res.gp}</b> game(s) | Pool: ${res.pool.length} players (Min ${res.minGpUsed} GP)</div>
                 <div><b>Pos:</b> ${AFL.escapeHtml(p[2] || "—")} | <b>Ht:</b> ${p[6] ? p[6] + " cm" : "—"} | <b>Age at End:</b> ${age ? age.toFixed(1) : "—"} | <b>Debut:</b> ${p[10] ?? "—"}</div>
             `;
         }
 
         async function runCompare() {
-            const idxA = Number(els.selectA.value);
-            const idxB = Number(els.selectB.value);
+            const idxA = selectedIdxA;
+            const idxB = selectedIdxB;
             const mode = els.rateMode.value;
             const minPoolGp = Math.max(1, Number(els.minPoolGp.value) || 1);
 
@@ -485,19 +638,52 @@
             customWrap.style.display = v === "custom" ? "flex" : "none";
         }
 
+        async function buildBackgroundPlayerSeasonIndex() {
+            els.indexStatus.textContent = "Indexing player seasons (2012–2026)...";
+            await Promise.all(meta.seasons.map(async yr => {
+                const rows = await AFL.loadSeasonStats(yr);
+                for (let i = 0; i < rows.length; i++) {
+                    const r = rows[i];
+                    let entry = playerSeasonsMap.get(r[0]);
+                    if (!entry) {
+                        entry = { seasons: new Set(), teams: new Set() };
+                        playerSeasonsMap.set(r[0], entry);
+                    }
+                    entry.seasons.add(yr);
+                    if (r[3] >= 0) entry.teams.add(r[3]);
+                }
+            }));
+
+            // Enrich search index with team names
+            for (const item of playerIndex) {
+                item.teamsLower = getPlayerTeamsStr(item.idx).toLowerCase();
+            }
+
+            // Refresh selected player tags & season dropdowns keeping current selection
+            const keepSeasonA = els.seasonA.value;
+            const keepSeasonB = els.seasonB.value;
+            populateSeasonDropdown(selectedIdxA, els.seasonA, keepSeasonA);
+            populateSeasonDropdown(selectedIdxB, els.seasonB, keepSeasonB);
+            setSelectedPlayer("A", selectedIdxA, false);
+            setSelectedPlayer("B", selectedIdxB, false);
+            els.indexStatus.textContent = "All seasons indexed.";
+        }
+
         async function boot() {
             const core = await AFL.loadCore();
             meta = core.meta; baseColumns = core.columns; players = core.players;
             columns = AFL.getMergedColumns(baseColumns);
 
-            playerListSorted = players
-                .map((p, idx) => ({ idx, name: p[1], label: `${p[1]} (${p[2] || "—"} | Debut: ${p[10] ?? "—"})` }))
-                .sort((a, b) => a.name.localeCompare(b.name));
-
-            [...meta.seasons].reverse().forEach(y => {
-                els.seasonA.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
-                els.seasonB.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
-            });
+            playerIndex = players.map((p, idx) => ({
+                idx,
+                pid: p[0],
+                pidLower: p[0].toLowerCase(),
+                name: p[1],
+                nameLower: p[1].toLowerCase(),
+                pos: p[2] || "",
+                debut: p[10],
+                teamsLower: "",
+            })).sort((a, b) => a.name.localeCompare(b.name));
 
             [els.fromA, els.toA, els.fromB, els.toB].forEach(el => {
                 el.min = meta.min_date; el.max = meta.max_date;
@@ -505,36 +691,36 @@
             els.fromA.value = `${meta.default_season}-01-01`; els.toA.value = meta.max_date;
             els.fromB.value = `${meta.default_season}-01-01`; els.toB.value = meta.max_date;
 
-            // Default picks: Nick Daicos & Bailey Smith (or first two players if AFLW)
             const findIdx = name => {
-                const hit = playerListSorted.find(x => x.name.toLowerCase() === name.toLowerCase());
-                return hit ? hit.idx : playerListSorted[0].idx;
+                const hit = playerIndex.find(x => x.nameLower === name.toLowerCase());
+                return hit ? hit.idx : playerIndex[0].idx;
             };
             const qParams = new URLSearchParams(window.location.search);
             const defA = qParams.get("a") ? players.findIndex(p => p[0] === qParams.get("a")) : findIdx("Nick Daicos");
             const defB = qParams.get("b") ? players.findIndex(p => p[0] === qParams.get("b")) : findIdx("Bailey Smith");
 
-            filterPlayerSelect(els.selectA, "", defA >= 0 ? defA : 0);
-            filterPlayerSelect(els.selectB, "", defB >= 0 ? defB : 1);
+            setSelectedPlayer("A", defA >= 0 ? defA : 0, false);
+            setSelectedPlayer("B", defB >= 0 ? defB : 1, false);
 
-            els.searchA.addEventListener("input", () => filterPlayerSelect(els.selectA, els.searchA.value));
-            els.searchB.addEventListener("input", () => filterPlayerSelect(els.selectB, els.searchB.value));
+            bindSearchBox("A", els.searchA, els.listA);
+            bindSearchBox("B", els.searchB, els.listB);
 
             els.winA.addEventListener("change", () => { syncWindowInputs(els.winA, els.seasonA, els.customDatesA); runCompare(); });
             els.winB.addEventListener("change", () => { syncWindowInputs(els.winB, els.seasonB, els.customDatesB); runCompare(); });
 
-            [els.selectA, els.selectB, els.seasonA, els.seasonB, els.fromA, els.toA, els.fromB, els.toB, els.rateMode, els.minPoolGp]
+            [els.seasonA, els.seasonB, els.fromA, els.toA, els.fromB, els.toB, els.rateMode, els.minPoolGp]
                 .forEach(el => el.addEventListener("change", runCompare));
 
             els.swapBtn.addEventListener("click", () => {
-                const aVal = Number(els.selectA.value), bVal = Number(els.selectB.value);
-                const aSearch = els.searchA.value, bSearch = els.searchB.value;
-                els.searchA.value = bSearch; els.searchB.value = aSearch;
-                filterPlayerSelect(els.selectA, bSearch, bVal);
-                filterPlayerSelect(els.selectB, aSearch, aVal);
+                const oldA = selectedIdxA, oldB = selectedIdxB;
+                const oldWinA = els.winA.value, oldWinB = els.winB.value;
+                const oldSeasonA = els.seasonA.value, oldSeasonB = els.seasonB.value;
 
-                [els.winA.value, els.winB.value] = [els.winB.value, els.winA.value];
-                [els.seasonA.value, els.seasonB.value] = [els.seasonB.value, els.seasonA.value];
+                setSelectedPlayer("A", oldB, false);
+                setSelectedPlayer("B", oldA, false);
+                els.winA.value = oldWinB; els.winB.value = oldWinA;
+                populateSeasonDropdown(selectedIdxA, els.seasonA, oldSeasonB);
+                populateSeasonDropdown(selectedIdxB, els.seasonB, oldSeasonA);
                 [els.fromA.value, els.fromB.value] = [els.fromB.value, els.fromA.value];
                 [els.toA.value, els.toB.value] = [els.toB.value, els.toA.value];
                 syncWindowInputs(els.winA, els.seasonA, els.customDatesA);
@@ -549,7 +735,9 @@
 
             syncWindowInputs(els.winA, els.seasonA, els.customDatesA);
             syncWindowInputs(els.winB, els.seasonB, els.customDatesB);
-            runCompare();
+
+            await runCompare();
+            buildBackgroundPlayerSeasonIndex();
         }
         boot();
     })();
