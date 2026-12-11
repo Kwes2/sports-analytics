@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AFL Player Comparison | Sports Reference Hub</title>
+    <link rel="stylesheet" href="./styles.css?v=6">
+    <style>
+        .compare-grid {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 12px;
+            align-items: start;
+        }
+        @media (max-width: 900px) {
+            .compare-grid { grid-template-columns: 1fr; }
+        }
+        .player-box {
+            border: 1px solid #bbb;
+            background: #fff;
+            padding: 10px 12px;
+        }
+        .player-box h3 {
+            margin: 0 0 8px 0;
+            font-size: 14px;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 4px;
+        }
+        .player-box .row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 10px;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+        .center-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: center;
+            justify-content: center;
+            padding: 8px 6px;
+        }
+        .bio-compare {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+        @media (max-width: 900px) {
+            .bio-compare { grid-template-columns: 1fr; }
+        }
+        .bio-mini {
+            border: 1px solid #ccc;
+            background: #fafafa;
+            padding: 8px 12px;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        .winner-val {
+            color: #146c2e;
+            font-weight: bold;
+        }
+        .pct-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+        .pct-bar-bg { width: 58px; height: 8px; background: #e4e4e4; border: 1px solid #ccc; display: inline-block; text-align: left; }
+        .pct-bar-fill { height: 100%; display: block; }
+        .pct-high { background: #2e8b57; }
+        .pct-mid  { background: #4a7ebb; }
+        .pct-low  { background: #c95149; }
+        tr.cat-row td { background: #e6e9ef !important; font-weight: bold; text-align: left !important; color: #222; border-top: 1px solid #999; }
+    </style>
+</head>
+<body>
+    <div id="aflHeader"></div>
+
+    <h1>AFL Player Comparison</h1>
+    <p class="subtitle">Compare any two players across the same or different seasons/windows. Percentiles are ranked against all qualifying players within each player's own selected window.</p>
+
+    <div class="filter-panel">
+        <div class="compare-grid">
+            <!-- Player A Controls -->
+            <div class="player-box">
+                <h3>Player A</h3>
+                <div class="row">
+                    <input type="text" id="searchA" placeholder="Search Player A..." style="width: 150px;">
+                    <select id="selectA" style="flex: 1; min-width: 190px;"></select>
+                </div>
+                <div class="row">
+                    <label for="winA"><b>Window:</b></label>
+                    <select id="winA">
+                        <option value="season">Specific Season</option>
+                        <option value="auto">Latest Active Season</option>
+                        <option value="career">Career (All Seasons)</option>
+                        <option value="last5w">Last 5 Weeks (35 Days)</option>
+                        <option value="last10w">Last 10 Weeks (70 Days)</option>
+                        <option value="last5g">Last 5 Games Played</option>
+                        <option value="last10g">Last 10 Games Played</option>
+                        <option value="custom">Custom Date Range</option>
+                    </select>
+                    <select id="seasonA"></select>
+                </div>
+                <div class="row" id="customDatesA" style="display:none;">
+                    <label>From:</label><input type="date" id="fromA">
+                    <label>To:</label><input type="date" id="toA">
+                </div>
+            </div>
+
+            <!-- Center Mode & Controls -->
+            <div class="center-controls">
+                <button type="button" id="swapBtn" title="Swap Player A and Player B">&harr; Swap</button>
+                <div class="filter-group">
+                    <label for="rateMode">Mode:</label>
+                    <select id="rateMode">
+                        <option value="avg">Per Game</option>
+                        <option value="per100">Per 100% TOG</option>
+                        <option value="total">Span Totals</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="minPoolGp">Pct Min GP:</label>
+                    <input type="number" id="minPoolGp" value="5" min="1" max="300" style="width: 50px;">
+                </div>
+                <button type="button" id="compareBtn" style="font-weight:bold; background:#333; color:#fff;">Compare</button>
+                <button type="button" id="exportCsvBtn">Export CSV</button>
+            </div>
+
+            <!-- Player B Controls -->
+            <div class="player-box">
+                <h3>Player B</h3>
+                <div class="row">
+                    <input type="text" id="searchB" placeholder="Search Player B..." style="width: 150px;">
+                    <select id="selectB" style="flex: 1; min-width: 190px;"></select>
+                </div>
+                <div class="row">
+                    <label for="winB"><b>Window:</b></label>
+                    <select id="winB">
+                        <option value="season">Specific Season</option>
+                        <option value="auto">Latest Active Season</option>
+                        <option value="career">Career (All Seasons)</option>
+                        <option value="last5w">Last 5 Weeks (35 Days)</option>
+                        <option value="last10w">Last 10 Weeks (70 Days)</option>
+                        <option value="last5g">Last 5 Games Played</option>
+                        <option value="last10g">Last 10 Games Played</option>
+                        <option value="custom">Custom Date Range</option>
+                    </select>
+                    <select id="seasonB"></select>
+                </div>
+                <div class="row" id="customDatesB" style="display:none;">
+                    <label>From:</label><input type="date" id="fromB">
+                    <label>To:</label><input type="date" id="toB">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bio-compare" id="bioCompare" style="display:none;">
+        <div class="bio-mini" id="bioA"></div>
+        <div class="bio-mini" id="bioB"></div>
+    </div>
+
+    <div class="status-bar">
+        <span id="statusText">Loading player list...</span>
+    </div>
+
+    <div class="table-wrap" style="max-height: 72vh;">
+        <table>
+            <thead id="cmpHead"></thead>
+            <tbody id="cmpBody"></tbody>
+        </table>
+    </div>
+
+    <script src="./shared.js?v=6"></script>
+    <script>
+    (function () {
+        AFL.renderNav("compare");
+
+        let meta = null, baseColumns = [], columns = [], players = [];
+        let playerListSorted = [];
+        let lastExportRows = [], lastHeaders = [];
+
+        const els = {
+            searchA: document.getElementById("searchA"),
+            selectA: document.getElementById("selectA"),
+            winA: document.getElementById("winA"),
+            seasonA: document.getElementById("seasonA"),
+            customDatesA: document.getElementById("customDatesA"),
+            fromA: document.getElementById("fromA"),
+            toA: document.getElementById("toA"),
+
+            searchB: document.getElementById("searchB"),
+            selectB: document.getElementById("selectB"),
+            winB: document.getElementById("winB"),
+            seasonB: document.getElementById("seasonB"),
+            customDatesB: document.getElementById("customDatesB"),
+            fromB: document.getElementById("fromB"),
+            toB: document.getElementById("toB"),
+
+            rateMode: document.getElementById("rateMode"),
+            minPoolGp: document.getElementById("minPoolGp"),
+            swapBtn: document.getElementById("swapBtn"),
+            compareBtn: document.getElementById("compareBtn"),
+            exportCsvBtn: document.getElementById("exportCsvBtn"),
+            bioCompare: document.getElementById("bioCompare"),
+            bioA: document.getElementById("bioA"),
+            bioB: document.getElementById("bioB"),
+            statusText: document.getElementById("statusText"),
+            cmpHead: document.getElementById("cmpHead"),
+            cmpBody: document.getElementById("cmpBody"),
+        };
+
+        function shiftDate(dateStr, deltaDays) {
+            const d = new Date(dateStr + "T00:00:00Z");
+            d.setUTCDate(d.getUTCDate() + deltaDays);
+            return d.toISOString().slice(0, 10);
+        }
+
+        function filterPlayerSelect(selectEl, query, preserveIdx) {
+            const q = query.trim().toLowerCase();
+            const currentVal = preserveIdx !== undefined ? preserveIdx : Number(selectEl.value);
+            selectEl.innerHTML = "";
+            const matches = q
+                ? playerListSorted.filter(x => x.label.toLowerCase().includes(q))
+                : playerListSorted;
+            const capped = matches.slice(0, 300);
+            let foundCurrent = false;
+            for (const item of capped) {
+                const opt = new Option(item.label, item.idx);
+                if (item.idx === currentVal) { opt.selected = true; foundCurrent = true; }
+                selectEl.add(opt);
+            }
+            if (!foundCurrent && currentVal >= 0 && players[currentVal]) {
+                const p = players[currentVal];
+                const opt = new Option(`${p[1]} (${p[2] || "—"})`, currentVal);
+                opt.selected = true;
+                selectEl.prepend(opt);
+            }
+        }
+
+        function computePercentile(val, poolVals, better) {
+            if (val === null || val === undefined || poolVals.length === 0) return null;
+            if (poolVals.length === 1) return 50;
+            let worseOrEq = 0;
+            for (const ov of poolVals) {
+                if (better === "lower" ? (ov >= val) : (ov <= val)) worseOrEq++;
+            }
+            return Math.round(((worseOrEq - 1) / (poolVals.length - 1)) * 99);
+        }
+
+        function pctBadgeHtml(pct) {
+            if (pct === null || pct === undefined) return "&mdash;";
+            const cls = pct >= 75 ? "pct-high" : (pct >= 35 ? "pct-mid" : "pct-low");
+            return `<div class="pct-cell"><span>${pct}</span><span class="pct-bar-bg"><span class="pct-bar-fill ${cls}" style="width:${pct}%"></span></span></div>`;
+        }
+
+        async function resolvePlayerWindow(pIdx, winType, seasonVal, fromVal, toVal, mode, minPoolGp) {
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const togPos = AFL.STAT_OFFSET + idxMap["tog"];
+
+            let yearsToLoad = [];
+            let fromDate = meta.min_date, toDate = meta.max_date;
+            let lastNGames = null;
+            let label = "";
+
+            if (winType === "season") {
+                const yr = Number(seasonVal);
+                yearsToLoad = [yr];
+                fromDate = `${yr}-01-01`;
+                toDate = `${yr}-12-31`;
+                label = `Season ${yr}`;
+            } else if (winType === "auto") {
+                // Find latest season where player appeared
+                for (let i = meta.seasons.length - 1; i >= 0; i--) {
+                    const yr = meta.seasons[i];
+                    const rows = await AFL.loadSeasonStats(yr);
+                    if (rows.some(r => r[0] === pIdx && r[togPos] > 0)) {
+                        yearsToLoad = [yr];
+                        fromDate = `${yr}-01-01`;
+                        toDate = `${yr}-12-31`;
+                        label = `Latest Season (${yr})`;
+                        break;
+                    }
+                }
+                if (yearsToLoad.length === 0) yearsToLoad = [meta.default_season];
+            } else if (winType === "career") {
+                yearsToLoad = [...meta.seasons];
+                label = `Career (${meta.seasons[0]}–${meta.default_season})`;
+            } else if (winType === "custom") {
+                fromDate = fromVal || meta.min_date;
+                toDate = toVal || meta.max_date;
+                const y1 = Number(fromDate.slice(0, 4)), y2 = Number(toDate.slice(0, 4));
+                yearsToLoad = meta.seasons.filter(y => y >= y1 && y <= y2);
+                label = `${fromDate} to ${toDate}`;
+            } else {
+                // last5w, last10w, last5g, last10g: scan from latest season backwards to find player's latest date & games
+                const loadedAll = [];
+                let pLatestDate = null;
+                let pGameCount = 0;
+                const neededGames = winType === "last5g" ? 5 : (winType === "last10g" ? 10 : 0);
+
+                for (let i = meta.seasons.length - 1; i >= 0; i--) {
+                    const yr = meta.seasons[i];
+                    const rows = await AFL.loadSeasonStats(yr);
+                    loadedAll.push({ yr, rows });
+                    const pRows = rows.filter(r => r[0] === pIdx && r[togPos] > 0);
+                    if (pRows.length > 0) {
+                        for (const r of pRows) {
+                            if (!pLatestDate || r[2] > pLatestDate) pLatestDate = r[2];
+                        }
+                        pGameCount += pRows.length;
+                        if (neededGames > 0 && pGameCount >= neededGames) break;
+                        if (neededGames === 0 && pLatestDate) {
+                            // For weeks, also ensure previous season is loaded if latest date is within first 10 weeks of year
+                            const cutoff = shiftDate(pLatestDate, winType === "last5w" ? -34 : -69);
+                            if (Number(cutoff.slice(0, 4)) >= yr) break;
+                        }
+                    }
+                }
+                if (!pLatestDate) pLatestDate = meta.max_date;
+                toDate = pLatestDate;
+                if (winType === "last5w") {
+                    fromDate = shiftDate(pLatestDate, -34);
+                    label = `Last 5 Weeks (${fromDate} to ${toDate})`;
+                } else if (winType === "last10w") {
+                    fromDate = shiftDate(pLatestDate, -69);
+                    label = `Last 10 Weeks (${fromDate} to ${toDate})`;
+                } else {
+                    lastNGames = neededGames;
+                    fromDate = meta.min_date;
+                    label = `Last ${neededGames} Games (up to ${toDate})`;
+                }
+                yearsToLoad = loadedAll.map(x => x.yr).filter(yr => `${yr}-12-31` >= fromDate && `${yr}-01-01` <= toDate);
+            }
+
+            const seasonArrays = await Promise.all(yearsToLoad.map(AFL.loadSeasonStats));
+            const byPlayerRows = new Map();
+
+            for (const rows of seasonArrays) {
+                for (let i = 0; i < rows.length; i++) {
+                    const r = rows[i];
+                    if (r[2] < fromDate || r[2] > toDate) continue;
+                    if (!r[togPos] || r[togPos] <= 0) continue;
+                    if (!byPlayerRows.has(r[0])) byPlayerRows.set(r[0], []);
+                    byPlayerRows.get(r[0]).push(r);
+                }
+            }
+
+            if (lastNGames !== null) {
+                for (const [id, pRows] of byPlayerRows.entries()) {
+                    pRows.sort((a, b) => a[2].localeCompare(b[2]));
+                    byPlayerRows.set(id, pRows.slice(-lastNGames));
+                }
+            }
+
+            const targetRows = byPlayerRows.get(pIdx) || [];
+            const aggOne = rows => {
+                const sums = new Float64Array(statKeys.length), cnts = new Int32Array(statKeys.length);
+                let lastDate = "", lastTeam = -1;
+                for (const r of rows) {
+                    if (r[2] >= lastDate) { lastDate = r[2]; lastTeam = r[3]; }
+                    for (let s = 0; s < statKeys.length; s++) {
+                        const v = r[AFL.STAT_OFFSET + s];
+                        if (v !== null && v !== undefined) { sums[s] += v; cnts[s]++; }
+                    }
+                }
+                const out = AFL.computeAggStatsMap(sums, cnts, idxMap, rows.length, mode, columns);
+                out._lastDate = lastDate;
+                out._lastTeam = lastTeam >= 0 ? meta.teams[lastTeam] : "";
+                return out;
+            };
+
+            const targetAgg = targetRows.length > 0 ? aggOne(targetRows) : null;
+            const effectiveMinGp = (winType === "last5w" || winType === "last5g") ? Math.min(minPoolGp, 2)
+                : (winType === "last10w" || winType === "last10g") ? Math.min(minPoolGp, 3)
+                : minPoolGp;
+
+            const leaguePool = [];
+            for (const [id, pRows] of byPlayerRows.entries()) {
+                if (pRows.length < effectiveMinGp) continue;
+                leaguePool.push(id === pIdx && targetAgg ? targetAgg : aggOne(pRows));
+            }
+
+            return { pIdx, label, gp: targetRows.length, agg: targetAgg, pool: leaguePool, minGpUsed: effectiveMinGp, refDate: targetAgg?._lastDate || toDate };
+        }
+
+        function renderMiniBio(el, tag, p, res) {
+            const age = AFL.calcAge(p[5], res.refDate);
+            const teamName = res.agg?._lastTeam || "—";
+            const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
+            el.innerHTML = `
+                <div><b>${tag}:</b> <a class="player-link" href="./player.html?id=${encodeURIComponent(p[0])}${compQ}">${AFL.escapeHtml(p[1])}</a> (${AFL.escapeHtml(teamName)})</div>
+                <div><b>Window:</b> ${AFL.escapeHtml(res.label)} &mdash; <b>${res.gp}</b> game(s) | Pool: ${res.pool.length} players (Min ${res.minGpUsed} GP)</div>
+                <div><b>Pos:</b> ${AFL.escapeHtml(p[2] || "—")} | <b>Ht:</b> ${p[6] ? p[6] + " cm" : "—"} | <b>Age at End:</b> ${age ? age.toFixed(1) : "—"} | <b>Debut:</b> ${p[10] ?? "—"}</div>
+            `;
+        }
+
+        async function runCompare() {
+            const idxA = Number(els.selectA.value);
+            const idxB = Number(els.selectB.value);
+            const mode = els.rateMode.value;
+            const minPoolGp = Math.max(1, Number(els.minPoolGp.value) || 1);
+
+            els.statusText.textContent = "Loading & computing comparison...";
+            try {
+                const [resA, resB] = await Promise.all([
+                    resolvePlayerWindow(idxA, els.winA.value, els.seasonA.value, els.fromA.value, els.toA.value, mode, minPoolGp),
+                    resolvePlayerWindow(idxB, els.winB.value, els.seasonB.value, els.fromB.value, els.toB.value, mode, minPoolGp),
+                ]);
+
+                const pA = players[idxA], pB = players[idxB];
+                els.bioCompare.style.display = "grid";
+                renderMiniBio(els.bioA, "Player A", pA, resA);
+                renderMiniBio(els.bioB, "Player B", pB, resB);
+
+                const shortA = `${pA[1]} (${resA.label})`;
+                const shortB = `${pB[1]} (${resB.label})`;
+
+                els.cmpHead.innerHTML = `<tr class="col-row single-head">
+                    <th class="left sticky-col">Stat</th>
+                    <th>${AFL.escapeHtml(pA[1])} Raw</th>
+                    <th>${AFL.escapeHtml(pB[1])} Raw</th>
+                    <th>${AFL.escapeHtml(pA[1])} League %ile</th>
+                    <th>${AFL.escapeHtml(pB[1])} League %ile</th>
+                </tr>`;
+
+                const statCols = columns.filter(c => c.group === "avg");
+                let lastCat = "";
+                const htmlParts = [];
+                lastExportRows = [];
+                lastHeaders = ["Stat", `${shortA} Raw`, `${shortB} Raw`, `${shortA} League %ile`, `${shortB} League %ile`];
+
+                for (const col of statCols) {
+                    if (col.category !== lastCat) {
+                        lastCat = col.category;
+                        htmlParts.push(`<tr class="cat-row"><td colspan="5">${AFL.escapeHtml(lastCat)}</td></tr>`);
+                    }
+
+                    const valA = resA.agg ? resA.agg[col.key] : null;
+                    const valB = resB.agg ? resB.agg[col.key] : null;
+                    const dec = (mode === "total" && !col.isRate && col.decimals > 0) ? 0 : col.decimals;
+
+                    const pctA = (col.key === "gp" || valA === null) ? null : computePercentile(
+                        valA, resA.pool.map(x => x[col.key]).filter(v => v !== null && v !== undefined), col.better
+                    );
+                    const pctB = (col.key === "gp" || valB === null) ? null : computePercentile(
+                        valB, resB.pool.map(x => x[col.key]).filter(v => v !== null && v !== undefined), col.better
+                    );
+
+                    let clsA = "", clsB = "";
+                    if (valA !== null && valB !== null && col.better !== "neutral" && valA !== valB) {
+                        const aWins = col.better === "lower" ? (valA < valB) : (valA > valB);
+                        if (aWins) clsA = "winner-val"; else clsB = "winner-val";
+                    }
+
+                    const dispA = valA !== null && valA !== undefined ? Number(valA).toFixed(dec) : "&mdash;";
+                    const dispB = valB !== null && valB !== undefined ? Number(valB).toFixed(dec) : "&mdash;";
+
+                    lastExportRows.push([
+                        col.label,
+                        AFL.formatCsvNum(valA, col, dec, mode),
+                        AFL.formatCsvNum(valB, col, dec, mode),
+                        pctA ?? "",
+                        pctB ?? "",
+                    ]);
+
+                    htmlParts.push(`<tr>
+                        <td class="left sticky-col" title="${AFL.escapeHtml(col.tooltip)}">${AFL.escapeHtml(col.label)}</td>
+                        <td class="${clsA}">${dispA}</td>
+                        <td class="${clsB}">${dispB}</td>
+                        <td>${pctBadgeHtml(pctA)}</td>
+                        <td>${pctBadgeHtml(pctB)}</td>
+                    </tr>`);
+                }
+
+                els.cmpBody.innerHTML = htmlParts.join("");
+                els.statusText.textContent = `Comparing ${pA[1]} (${resA.gp} GP) vs ${pB[1]} (${resB.gp} GP).`;
+            } catch (err) {
+                els.statusText.textContent = `Error: ${err.message}`;
+            }
+        }
+
+        function syncWindowInputs(winEl, seasonEl, customWrap) {
+            const v = winEl.value;
+            seasonEl.style.display = v === "season" ? "inline-block" : "none";
+            customWrap.style.display = v === "custom" ? "flex" : "none";
+        }
+
+        async function boot() {
+            const core = await AFL.loadCore();
+            meta = core.meta; baseColumns = core.columns; players = core.players;
+            columns = AFL.getMergedColumns(baseColumns);
+
+            playerListSorted = players
+                .map((p, idx) => ({ idx, name: p[1], label: `${p[1]} (${p[2] || "—"} | Debut: ${p[10] ?? "—"})` }))
+                .sort((a, b) => a.name.localeCompare(b.name));
+
+            [...meta.seasons].reverse().forEach(y => {
+                els.seasonA.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
+                els.seasonB.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
+            });
+
+            [els.fromA, els.toA, els.fromB, els.toB].forEach(el => {
+                el.min = meta.min_date; el.max = meta.max_date;
+            });
+            els.fromA.value = `${meta.default_season}-01-01`; els.toA.value = meta.max_date;
+            els.fromB.value = `${meta.default_season}-01-01`; els.toB.value = meta.max_date;
+
+            // Default picks: Nick Daicos & Bailey Smith (or first two players if AFLW)
+            const findIdx = name => {
+                const hit = playerListSorted.find(x => x.name.toLowerCase() === name.toLowerCase());
+                return hit ? hit.idx : playerListSorted[0].idx;
+            };
+            const qParams = new URLSearchParams(window.location.search);
+            const defA = qParams.get("a") ? players.findIndex(p => p[0] === qParams.get("a")) : findIdx("Nick Daicos");
+            const defB = qParams.get("b") ? players.findIndex(p => p[0] === qParams.get("b")) : findIdx("Bailey Smith");
+
+            filterPlayerSelect(els.selectA, "", defA >= 0 ? defA : 0);
+            filterPlayerSelect(els.selectB, "", defB >= 0 ? defB : 1);
+
+            els.searchA.addEventListener("input", () => filterPlayerSelect(els.selectA, els.searchA.value));
+            els.searchB.addEventListener("input", () => filterPlayerSelect(els.selectB, els.searchB.value));
+
+            els.winA.addEventListener("change", () => { syncWindowInputs(els.winA, els.seasonA, els.customDatesA); runCompare(); });
+            els.winB.addEventListener("change", () => { syncWindowInputs(els.winB, els.seasonB, els.customDatesB); runCompare(); });
+
+            [els.selectA, els.selectB, els.seasonA, els.seasonB, els.fromA, els.toA, els.fromB, els.toB, els.rateMode, els.minPoolGp]
+                .forEach(el => el.addEventListener("change", runCompare));
+
+            els.swapBtn.addEventListener("click", () => {
+                const aVal = Number(els.selectA.value), bVal = Number(els.selectB.value);
+                const aSearch = els.searchA.value, bSearch = els.searchB.value;
+                els.searchA.value = bSearch; els.searchB.value = aSearch;
+                filterPlayerSelect(els.selectA, bSearch, bVal);
+                filterPlayerSelect(els.selectB, aSearch, aVal);
+
+                [els.winA.value, els.winB.value] = [els.winB.value, els.winA.value];
+                [els.seasonA.value, els.seasonB.value] = [els.seasonB.value, els.seasonA.value];
+                [els.fromA.value, els.fromB.value] = [els.fromB.value, els.fromA.value];
+                [els.toA.value, els.toB.value] = [els.toB.value, els.toA.value];
+                syncWindowInputs(els.winA, els.seasonA, els.customDatesA);
+                syncWindowInputs(els.winB, els.seasonB, els.customDatesB);
+                runCompare();
+            });
+
+            els.compareBtn.addEventListener("click", runCompare);
+            els.exportCsvBtn.addEventListener("click", () => {
+                AFL.downloadCsv("afl_player_comparison.csv", lastHeaders, lastExportRows);
+            });
+
+            syncWindowInputs(els.winA, els.seasonA, els.customDatesA);
+            syncWindowInputs(els.winB, els.seasonB, els.customDatesB);
+            runCompare();
+        }
+        boot();
+    })();
+    </script>
+</body>
+</html>

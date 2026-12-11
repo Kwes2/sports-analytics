@@ -18,6 +18,7 @@ window.AFL = (function () {
         const q = compQuery("?");
         const tabs = [
             { id: "players", label: "Players & Splits", href: `./index.html${q}` },
+            { id: "compare", label: "Player Compare", href: `./compare.html${q}` },
             { id: "splits", label: "Top vs Bottom & Consistency", href: `./splits.html${q}` },
             { id: "game_finder", label: "Game Finder", href: `./game_finder.html${q}` },
             { id: "teams", label: "Clubs & Ladder", href: `./teams.html${q}` },
