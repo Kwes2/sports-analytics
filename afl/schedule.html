@@ -154,6 +154,28 @@
                 <div class="tb-group">
                     <label><input type="checkbox" id="shadeWormCheck" checked> Shade Margin</label>
                     <label><input type="checkbox" id="shadeWpCheck"> Shade Win Prob</label>
+                    <label><input type="checkbox" id="showDotsCheck" checked> Show Dots</label>
+                </div>
+
+                <div class="tb-group">
+                    <label for="fontSizeSelect">Font Size:</label>
+                    <select id="fontSizeSelect">
+                        <option value="10">10px</option>
+                        <option value="12" selected>12px</option>
+                        <option value="14">14px</option>
+                        <option value="16">16px</option>
+                        <option value="18">18px</option>
+                        <option value="20">20px</option>
+                    </select>
+                </div>
+
+                <div class="tb-group">
+                    <label for="labelPosSelect">Team Labels:</label>
+                    <select id="labelPosSelect">
+                        <option value="inside" selected>Inside Plot</option>
+                        <option value="outside">Top &amp; Bottom</option>
+                        <option value="none">Hidden</option>
+                    </select>
                 </div>
 
                 <div class="tb-group">
@@ -255,6 +277,9 @@
             bgMode: document.getElementById("chartBgMode"),
             shadeWorm: document.getElementById("shadeWormCheck"),
             shadeWp: document.getElementById("shadeWpCheck"),
+            showDots: document.getElementById("showDotsCheck"),
+            fontSize: document.getElementById("fontSizeSelect"),
+            labelPos: document.getElementById("labelPosSelect"),
             homeColor: document.getElementById("homeColorPick"),
             awayColor: document.getElementById("awayColorPick"),
             textColor: document.getElementById("textColorPick"),
@@ -550,6 +575,12 @@
             const aColor = tb.awayColor.value;
             const shadeWorm = tb.shadeWorm.checked;
             const shadeWp = tb.shadeWp.checked;
+            const showDots = tb.showDots.checked;
+            const baseFs = Number(tb.fontSize.value) || 12;
+            const labelPos = tb.labelPos.value;
+
+            const tickFs = Math.max(9, baseFs - 1);
+            const titleFs = baseFs + 1;
 
             document.querySelectorAll(".chart-viewport").forEach(el => {
                 el.style.backgroundColor = themeBg;
@@ -558,8 +589,18 @@
 
             const { qSecs, qStarts, totalSecs, maxAbs, wormPts, wpPts, eventDots } = buildContinuousTimeline(w, ht, at, yr);
 
-            const W = 900, H = (vm === "overlay" ? 300 : 250), padL = 62, padR = 64, padT = 22, padB = 28;
-            const plotW = W - padL - padR, plotH = H - padT - padB;
+            const extraTop = labelPos === "outside" ? (titleFs + 14) : 0;
+            const extraBot = labelPos === "outside" ? (titleFs + 14) : 0;
+            const padL = 52 + Math.round(baseFs * 1.35);
+            const padR = 54 + Math.round(baseFs * 1.35);
+            const padT = 16 + extraTop;
+            const padB = 18 + Math.round(baseFs * 0.9) + extraBot;
+
+            const W = 920;
+            const plotHBase = vm === "overlay" ? 250 : 200;
+            const H = plotHBase + padT + padB;
+            const plotW = W - padL - padR;
+            const plotH = plotHBase;
             const xOf = t => padL + (t / totalSecs) * plotW;
 
             const yMax = Math.ceil((maxAbs + 4) / 6) * 6;
@@ -572,6 +613,7 @@
             const buildBands = () => {
                 let bands = "";
                 const qLabels = ["Q1", "Q2", "Q3", "Q4", "OT"];
+                const qLabelY = padT + plotH + Math.round(baseFs * 1.15);
                 for (let i = 0; i < qSecs.length; i++) {
                     const x1 = xOf(qStarts[i]), x2 = xOf(qStarts[i + 1]);
                     if (bandColor !== "none") {
@@ -581,9 +623,26 @@
                         }
                     }
                     bands += `<line x1="${x2}" y1="${padT}" x2="${x2}" y2="${padT + plotH}" stroke="${gridColor}" stroke-dasharray="3,3" />`;
-                    bands += `<text x="${(x1 + x2) / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="${textColor}">${qLabels[i] || "Q" + (i + 1)}</text>`;
+                    bands += `<text x="${(x1 + x2) / 2}" y="${qLabelY}" text-anchor="middle" font-size="${tickFs}" fill="${textColor}">${qLabels[i] || "Q" + (i + 1)}</text>`;
                 }
                 return bands;
+            };
+
+            const buildTeamLabels = (topSuffix, botSuffix, extraLegend = "") => {
+                if (labelPos === "none") return "";
+                if (labelPos === "outside") {
+                    const topY = padT - 10;
+                    const botY = H - 6;
+                    const midX = padL + plotW / 2;
+                    return `
+                        <text x="${midX}" y="${topY}" text-anchor="middle" font-size="${titleFs}" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)}${topSuffix}${extraLegend ? ` (${extraLegend})` : ""}</text>
+                        <text x="${midX}" y="${botY}" text-anchor="middle" font-size="${titleFs}" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)}${botSuffix}</text>
+                    `;
+                }
+                return `
+                    <text x="${padL + 8}" y="${padT + baseFs + 4}" font-size="${baseFs}" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)}${topSuffix}${extraLegend}</text>
+                    <text x="${padL + 8}" y="${padT + plotH - 6}" font-size="${baseFs}" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)}${botSuffix}</text>
+                `;
             };
 
             let dWorm = `M ${xOf(wormPts[0].t)} ${yOfWorm(wormPts[0].diff)}`;
@@ -600,9 +659,9 @@
 
             const bgRect = themeBg !== "transparent" ? `<rect width="${W}" height="${H}" fill="${themeBg}" />` : "";
             const midY = padT + plotH / 2;
-            const leftAxisTitle = `<text x="16" y="${midY}" text-anchor="middle" font-size="11" font-weight="bold" fill="${textColor}" transform="rotate(-90, 16, ${midY})">Score Margin</text>`;
-            const rightAxisTitle = `<text x="${W - 14}" y="${midY}" text-anchor="middle" font-size="11" font-weight="bold" fill="${textColor}" transform="rotate(90, ${W - 14}, ${midY})">Win Probability</text>`;
-            const leftWpAxisTitle = `<text x="16" y="${midY}" text-anchor="middle" font-size="11" font-weight="bold" fill="${textColor}" transform="rotate(-90, 16, ${midY})">Win Probability</text>`;
+            const leftAxisTitle = `<text x="${Math.max(14, Math.round(baseFs * 1.1))}" y="${midY}" text-anchor="middle" font-size="${baseFs}" font-weight="bold" fill="${textColor}" transform="rotate(-90, ${Math.max(14, Math.round(baseFs * 1.1))}, ${midY})">Score Margin</text>`;
+            const rightAxisTitle = `<text x="${W - Math.max(14, Math.round(baseFs * 1.1))}" y="${midY}" text-anchor="middle" font-size="${baseFs}" font-weight="bold" fill="${textColor}" transform="rotate(90, ${W - Math.max(14, Math.round(baseFs * 1.1))}, ${midY})">Win Probability</text>`;
+            const leftWpAxisTitle = `<text x="${Math.max(14, Math.round(baseFs * 1.1))}" y="${midY}" text-anchor="middle" font-size="${baseFs}" font-weight="bold" fill="${textColor}" transform="rotate(-90, ${Math.max(14, Math.round(baseFs * 1.1))}, ${midY})">Win Probability</text>`;
 
             // 1. SCORE WORM SVG
             let yGridWorm = "";
@@ -611,11 +670,11 @@
                 if (v === 0) continue;
                 const y = yOfWorm(v);
                 yGridWorm += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${gridColor}" stroke-width="1" />`;
-                yGridWorm += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="${textColor}">${v > 0 ? "+" + v : v}</text>`;
+                yGridWorm += `<text x="${padL - 6}" y="${y + Math.round(tickFs * 0.35)}" text-anchor="end" font-size="${tickFs}" fill="${textColor}">${v > 0 ? "+" + v : v}</text>`;
             }
             const zeroLineWorm = `
                 <line x1="${padL}" y1="${yZeroWorm}" x2="${W - padR}" y2="${yZeroWorm}" stroke="${textColor}" stroke-width="1.8" />
-                <text x="${padL - 6}" y="${yZeroWorm + 4}" text-anchor="end" font-size="10" font-weight="bold" fill="${textColor}">0</text>
+                <text x="${padL - 6}" y="${yZeroWorm + Math.round(tickFs * 0.35)}" text-anchor="end" font-size="${tickFs}" font-weight="bold" fill="${textColor}">0</text>
             `;
             const wormShadeSvg = shadeWorm ? `
                 <path d="${dWormArea}" fill="${hColor}" opacity="0.24" clip-path="url(#clipAboveZero)" />
@@ -623,7 +682,10 @@
             ` : "";
             let dotsWorm = "";
             for (const p of eventDots) {
-                dotsWorm += `<circle cx="${xOf(p.t)}" cy="${yOfWorm(p.diff)}" r="${p.isGoal ? 4 : 2.2}" fill="${p.isHome ? hColor : aColor}" stroke="${themeBg === 'transparent' ? '#fff' : themeBg}" stroke-width="0.9" class="chart-dot" data-tip="${AFL.escapeHtml(p.tip)}" />`;
+                const r = p.isGoal ? 4 : 2.3;
+                const dotFill = showDots ? (p.isHome ? hColor : aColor) : "transparent";
+                const dotStroke = showDots ? (themeBg === "transparent" ? "#fff" : themeBg) : "none";
+                dotsWorm += `<circle cx="${xOf(p.t)}" cy="${yOfWorm(p.diff)}" r="${showDots ? r : 5}" fill="${dotFill}" stroke="${dotStroke}" stroke-width="0.9" class="chart-dot" data-tip="${AFL.escapeHtml(p.tip)}" />`;
             }
 
             document.getElementById("wormChart").innerHTML = `
@@ -638,8 +700,7 @@
                     ${yGridWorm}
                     ${zeroLineWorm}
                     ${leftAxisTitle}
-                    <text x="${padL + 6}" y="${padT + 13}" font-size="11" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)} ahead</text>
-                    <text x="${padL + 6}" y="${padT + plotH - 5}" font-size="11" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)} ahead</text>
+                    ${buildTeamLabels(" ahead", " ahead")}
                     <path d="${dWorm}" fill="none" stroke="${textColor}" stroke-width="2.2" />
                     ${dotsWorm}
                 </svg>
@@ -650,11 +711,11 @@
             [0.0, 0.25, 0.75, 1.0].forEach(p => {
                 const y = yOfWp(p);
                 yGridWp += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${gridColor}" stroke-width="1" />`;
-                yGridWp += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="${textColor}">${Math.round(p * 100)}%</text>`;
+                yGridWp += `<text x="${padL - 6}" y="${y + Math.round(tickFs * 0.35)}" text-anchor="end" font-size="${tickFs}" fill="${textColor}">${Math.round(p * 100)}%</text>`;
             });
             const midLineWp = `
                 <line x1="${padL}" y1="${yMidWp}" x2="${W - padR}" y2="${yMidWp}" stroke="${textColor}" stroke-width="1.6" stroke-dasharray="4,4" />
-                <text x="${padL - 6}" y="${yMidWp + 4}" text-anchor="end" font-size="10" font-weight="bold" fill="${textColor}">50%</text>
+                <text x="${padL - 6}" y="${yMidWp + Math.round(tickFs * 0.35)}" text-anchor="end" font-size="${tickFs}" font-weight="bold" fill="${textColor}">50%</text>
             `;
             const wpShadeSvg = shadeWp ? `
                 <path d="${dWpArea}" fill="${hColor}" opacity="0.24" clip-path="url(#clipAboveMid)" />
@@ -662,7 +723,10 @@
             ` : "";
             let dotsWp = "";
             for (const p of eventDots) {
-                dotsWp += `<circle cx="${xOf(p.t)}" cy="${yOfWp(p.wp)}" r="${p.isGoal ? 3.8 : 2}" fill="${p.wp >= 0.5 ? hColor : aColor}" stroke="${themeBg === 'transparent' ? '#fff' : themeBg}" stroke-width="0.8" class="chart-dot" data-tip="${AFL.escapeHtml(p.tip)}" />`;
+                const r = p.isGoal ? 3.8 : 2.1;
+                const dotFill = showDots ? (p.wp >= 0.5 ? hColor : aColor) : "transparent";
+                const dotStroke = showDots ? (themeBg === "transparent" ? "#fff" : themeBg) : "none";
+                dotsWp += `<circle cx="${xOf(p.t)}" cy="${yOfWp(p.wp)}" r="${showDots ? r : 5}" fill="${dotFill}" stroke="${dotStroke}" stroke-width="0.8" class="chart-dot" data-tip="${AFL.escapeHtml(p.tip)}" />`;
             }
 
             document.getElementById("wpChart").innerHTML = `
@@ -677,17 +741,16 @@
                     ${yGridWp}
                     ${midLineWp}
                     ${leftWpAxisTitle}
-                    <text x="${padL + 6}" y="${padT + 13}" font-size="11" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)} 100%</text>
-                    <text x="${padL + 6}" y="${padT + plotH - 5}" font-size="11" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)} 100%</text>
+                    ${buildTeamLabels(" 100%", " 100%")}
                     <path d="${dWp}" fill="none" stroke="${textColor}" stroke-width="2.2" />
                     ${dotsWp}
                 </svg>
             `;
 
-            // 3. OVERLAY SVG (Margin Left + Win Prob Right)
+            // 3. OVERLAY SVG
             let rightLabels = "";
             [0.0, 0.25, 0.50, 0.75, 1.0].forEach(p => {
-                rightLabels += `<text x="${W - padR + 6}" y="${yOfWp(p) + 4}" text-anchor="start" font-size="10" fill="${textColor}">${Math.round(p * 100)}%</text>`;
+                rightLabels += `<text x="${W - padR + 6}" y="${yOfWp(p) + Math.round(tickFs * 0.35)}" text-anchor="start" font-size="${tickFs}" fill="${textColor}">${Math.round(p * 100)}%</text>`;
             });
             const overlayWormShade = shadeWorm ? `
                 <path d="${dWormArea}" fill="${hColor}" opacity="0.20" clip-path="url(#clipOvAbove)" />
@@ -713,8 +776,7 @@
                     ${leftAxisTitle}
                     ${rightLabels}
                     ${rightAxisTitle}
-                    <text x="${padL + 6}" y="${padT + 13}" font-size="11" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)} | Solid: Margin, Dashed: Win Prob%</text>
-                    <text x="${padL + 6}" y="${padT + plotH - 5}" font-size="11" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)}</text>
+                    ${buildTeamLabels("", "", " | Solid: Margin, Dashed: Win Prob%")}
                     <path d="${dWorm}" fill="none" stroke="${textColor}" stroke-width="2.1" />
                     <path d="${dWp}" fill="none" stroke="${hColor}" stroke-width="2.0" stroke-dasharray="5,3" />
                     ${dotsWorm}
@@ -833,8 +895,11 @@
             if (svgs.length === 1) {
                 source = '<?xml version="1.0" standalone="no"?>\r\n' + serializer.serializeToString(svgs[0]);
             } else {
-                const W = 900, H_ONE = 250, gap = 14;
-                source = `<?xml version="1.0" standalone="no"?>\r\n<svg width="${W}" height="${H_ONE * 2 + gap}" viewBox="0 0 ${W} ${H_ONE * 2 + gap}" xmlns="http://www.w3.org/2000/svg"><g>${svgs[0].innerHTML}</g><g transform="translate(0,${H_ONE + gap})">${svgs[1].innerHTML}</g></svg>`;
+                const W = Number(svgs[0].getAttribute("width")) || 920;
+                const H1 = Number(svgs[0].getAttribute("height")) || 250;
+                const H2 = Number(svgs[1].getAttribute("height")) || 250;
+                const gap = 14;
+                source = `<?xml version="1.0" standalone="no"?>\r\n<svg width="${W}" height="${H1 + H2 + gap}" viewBox="0 0 ${W} ${H1 + H2 + gap}" xmlns="http://www.w3.org/2000/svg"><g>${svgs[0].innerHTML}</g><g transform="translate(0,${H1 + gap})">${svgs[1].innerHTML}</g></svg>`;
             }
             const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
             const url = URL.createObjectURL(blob);
@@ -849,10 +914,10 @@
             const svgs = getActiveSvgs();
             if (!svgs.length) return;
 
-            const W = 900;
-            const H_ONE = tb.viewMode.value === "overlay" ? 300 : 250;
+            const W = Number(svgs[0].getAttribute("width")) || 920;
+            const heights = svgs.map(s => Number(s.getAttribute("height")) || 250);
             const gap = 16;
-            const totalH = svgs.length * H_ONE + (svgs.length - 1) * gap;
+            const totalH = heights.reduce((a, b) => a + b, 0) + (svgs.length - 1) * gap;
 
             const canvas = document.createElement("canvas");
             canvas.width = W * 2;
@@ -867,12 +932,19 @@
             }
 
             let loaded = 0;
+            let yOffset = 0;
+            const offsets = heights.map(h => {
+                const curr = yOffset;
+                yOffset += h + gap;
+                return curr;
+            });
+
             svgs.forEach((svg, idx) => {
                 const source = new XMLSerializer().serializeToString(svg);
                 const img = new Image();
                 img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(source);
                 img.onload = () => {
-                    ctx.drawImage(img, 0, idx * (H_ONE + gap));
+                    ctx.drawImage(img, 0, offsets[idx]);
                     loaded++;
                     if (loaded === svgs.length) {
                         const a = document.createElement("a");
@@ -911,7 +983,7 @@
                 renderCustomCharts();
             });
 
-            [tb.viewMode, tb.shadeWorm, tb.shadeWp, tb.homeColor, tb.awayColor, tb.textColor, tb.gridColor].forEach(el => {
+            [tb.viewMode, tb.shadeWorm, tb.shadeWp, tb.showDots, tb.fontSize, tb.labelPos, tb.homeColor, tb.awayColor, tb.textColor, tb.gridColor].forEach(el => {
                 el.addEventListener("change", renderCustomCharts);
                 el.addEventListener("input", renderCustomCharts);
             });
