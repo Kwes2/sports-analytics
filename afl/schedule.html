@@ -32,22 +32,21 @@
         }
         .q-table th { background: #eee; font-weight: bold; }
 
-        /* Chart Customization Toolbox */
         .chart-toolbar {
             display: flex;
             flex-wrap: wrap;
-            gap: 10px 16px;
+            gap: 8px 14px;
             align-items: center;
             background: #eaeaea;
             border: 1px solid #ccc;
-            padding: 6px 10px;
-            margin-bottom: 8px;
+            padding: 7px 10px;
+            margin-bottom: 10px;
             font-size: 12px;
         }
         .chart-toolbar .tb-group {
             display: flex;
             align-items: center;
-            gap: 5px;
+            gap: 4px;
         }
         .chart-toolbar label { font-weight: bold; color: #333; }
         .chart-toolbar input[type="color"] {
@@ -65,12 +64,19 @@
             padding: 6px;
             overflow-x: auto;
             margin-bottom: 10px;
-            transition: background 0.15s ease;
+            /* Checkerboard hint behind transparent SVGs in preview only */
+            background-image: linear-gradient(45deg, #f3f3f3 25%, transparent 25%),
+                              linear-gradient(-45deg, #f3f3f3 25%, transparent 25%),
+                              linear-gradient(45deg, transparent 75%, #f3f3f3 75%),
+                              linear-gradient(-45deg, transparent 75%, #f3f3f3 75%);
+            background-size: 16px 16px;
+            background-position: 0 0, 0 8px, 8px -8px, -8px 0;
         }
         .chart-title {
             font-size: 12px;
             font-weight: bold;
             margin: 4px 0 6px 4px;
+            color: #333;
         }
 
         #wormTooltip {
@@ -91,7 +97,7 @@
 <body>
     <div id="aflHeader"></div>
     <h1>AFL Match Schedule, Score Worms &amp; Box Scores</h1>
-    <p class="subtitle">Browse match results, sort by Comeback or Lead Changes, and click "View" for the interactive Score Worm, Live Win Probability &amp; Box Score.</p>
+    <p class="subtitle">Browse match results, sort by Comeback or Lead Changes, and click "View" for customizable Score Worms, 5-second Live Win Probability &amp; Box Scores.</p>
 
     <div class="filter-panel">
         <div class="filter-row">
@@ -129,12 +135,12 @@
             <div class="worm-meta-grid" id="wormMeta"></div>
             <table class="q-table" id="quarterTable"></table>
 
-            <!-- Chart Controls Toolbar -->
             <div class="chart-toolbar">
                 <div class="tb-group">
                     <label for="chartViewMode">Display:</label>
                     <select id="chartViewMode">
-                        <option value="both" selected>Both (Score Worm + Win Prob)</option>
+                        <option value="both" selected>Both (Stacked)</option>
+                        <option value="overlay">Overlay (Same Graph)</option>
                         <option value="worm">Score Worm Only</option>
                         <option value="wp">Win Probability Only</option>
                     </select>
@@ -152,17 +158,28 @@
                 </div>
 
                 <div class="tb-group">
-                    <label><input type="checkbox" id="shadeAreaCheck" checked> Shade Area to 0</label>
+                    <label><input type="checkbox" id="shadeWormCheck" checked> Shade Margin</label>
+                    <label><input type="checkbox" id="shadeWpCheck" checked> Shade Win Prob</label>
                 </div>
 
                 <div class="tb-group">
-                    <label for="homeColorPick"><span id="homeColorLabel">Home</span> Color:</label>
-                    <input type="color" id="homeColorPick" value="#1a65b8">
+                    <label for="homeColorPick"><span id="homeColorLabel">Home</span>:</label>
+                    <input type="color" id="homeColorPick" value="#0a2954">
                 </div>
 
                 <div class="tb-group">
-                    <label for="awayColorPick"><span id="awayColorLabel">Away</span> Color:</label>
-                    <input type="color" id="awayColorPick" value="#c93b3b">
+                    <label for="awayColorPick"><span id="awayColorLabel">Away</span>:</label>
+                    <input type="color" id="awayColorPick" value="#ed171f">
+                </div>
+
+                <div class="tb-group">
+                    <label for="textColorPick">Text:</label>
+                    <input type="color" id="textColorPick" value="#222222">
+                </div>
+
+                <div class="tb-group">
+                    <label for="gridColorPick">Grid:</label>
+                    <input type="color" id="gridColorPick" value="#e0e0e0">
                 </div>
 
                 <div class="tb-group">
@@ -171,17 +188,19 @@
                 </div>
             </div>
 
-            <!-- Exportable Container -->
-            <div id="exportableChartsWrap">
-                <div id="wormWrap">
-                    <div class="chart-title" id="wormTitle">Scoring Progression (Score Worm)</div>
-                    <div class="chart-viewport" id="wormChart"></div>
-                </div>
+            <div id="wormWrap">
+                <div class="chart-title">Scoring Progression (Score Worm)</div>
+                <div class="chart-viewport" id="wormChart"></div>
+            </div>
 
-                <div id="wpWrap">
-                    <div class="chart-title" id="wpTitle">Live Win Probability Curve</div>
-                    <div class="chart-viewport" id="wpChart"></div>
-                </div>
+            <div id="wpWrap">
+                <div class="chart-title">Live Win Probability Curve (5-Second Continuous)</div>
+                <div class="chart-viewport" id="wpChart"></div>
+            </div>
+
+            <div id="overlayWrap" style="display:none;">
+                <div class="chart-title">Overlay: Score Margin (Left) &amp; Live Win Probability (Right)</div>
+                <div class="chart-viewport" id="overlayChart"></div>
             </div>
         </div>
 
@@ -200,40 +219,39 @@
     (function () {
         AFL.renderNav("schedule");
 
-        // Primary club colors for all 18 teams (hex)
         const CLUB_COLORS = {
-            "Adelaide Crows": "#002b5c",
-            "Adelaide": "#002b5c",
-            "Brisbane Lions": "#a30046",
-            "Carlton": "#0e1e2d",
-            "Collingwood": "#111111",
-            "Essendon": "#cc2031",
-            "Fremantle": "#2a1a4e",
-            "Geelong Cats": "#1c3c63",
-            "Geelong": "#1c3c63",
-            "Gold Coast SUNS": "#e11b22",
-            "Gold Coast": "#e11b22",
-            "GWS GIANTS": "#f15c22",
-            "Greater Western Sydney": "#f15c22",
-            "Hawthorn": "#4d2004",
-            "Melbourne": "#0f192d",
-            "North Melbourne": "#003a70",
-            "Port Adelaide": "#008aab",
-            "Richmond": "#ffd200",
-            "St Kilda": "#ed1b24",
-            "Sydney Swans": "#ed171f",
-            "Sydney": "#ed171f",
-            "West Coast Eagles": "#002c88",
-            "West Coast": "#002c88",
-            "Western Bulldogs": "#014896",
+            "Adelaide Crows":         { primary: "#002b5c", alt: "#ffd200" },
+            "Adelaide":               { primary: "#002b5c", alt: "#ffd200" },
+            "Brisbane Lions":         { primary: "#7c003e", alt: "#0055a3" },
+            "Carlton":                { primary: "#0a2954", alt: "#6c9bd2" },
+            "Collingwood":            { primary: "#111111", alt: "#707070" },
+            "Essendon":               { primary: "#cc2031", alt: "#111111" },
+            "Fremantle":              { primary: "#532d8e", alt: "#008080" },
+            "Geelong Cats":           { primary: "#1c3c63", alt: "#5b88b8" },
+            "Geelong":                { primary: "#1c3c63", alt: "#5b88b8" },
+            "Gold Coast SUNS":        { primary: "#e11b22", alt: "#e6b800" },
+            "Gold Coast":             { primary: "#e11b22", alt: "#e6b800" },
+            "GWS GIANTS":             { primary: "#f47920", alt: "#333333" },
+            "Greater Western Sydney": { primary: "#f47920", alt: "#333333" },
+            "Hawthorn":               { primary: "#4d2004", alt: "#f2b705" },
+            "Melbourne":              { primary: "#0d224e", alt: "#cc2031" },
+            "North Melbourne":        { primary: "#003ca6", alt: "#5a92e0" },
+            "Port Adelaide":          { primary: "#008aab", alt: "#111111" },
+            "Richmond":               { primary: "#e6b800", alt: "#111111" },
+            "St Kilda":               { primary: "#ed1b24", alt: "#111111" },
+            "Sydney Swans":           { primary: "#ed171f", alt: "#ff6b6b" },
+            "Sydney":                 { primary: "#ed171f", alt: "#ff6b6b" },
+            "West Coast Eagles":      { primary: "#003087", alt: "#f2a900" },
+            "West Coast":             { primary: "#003087", alt: "#f2a900" },
+            "Western Bulldogs":       { primary: "#014896", alt: "#d62828" },
         };
 
-        const THEMES = {
-            white:       { bg: "#ffffff", border: "#e5e5e5", text: "#333333", grid: "#e8e8e8", zero: "#222222", band: "#f8f8f8" },
-            grey:        { bg: "#f4f4f4", border: "#dcdcdc", text: "#333333", grid: "#e0e0e0", zero: "#222222", band: "#ececec" },
-            dark:        { bg: "#1e1e1e", border: "#333333", text: "#e5e5e5", grid: "#333333", zero: "#ffffff", band: "#262626" },
-            black:       { bg: "#000000", border: "#222222", text: "#f0f0f0", grid: "#222222", zero: "#ffffff", band: "#111111" },
-            transparent: { bg: "transparent", border: "#cccccc", text: "#333333", grid: "#e0e0e0", zero: "#222222", band: "rgba(0,0,0,0.02)" },
+        const BG_DEFAULTS = {
+            white:       { bg: "#ffffff", text: "#222222", grid: "#e5e5e5", band: "#f7f7f7" },
+            grey:        { bg: "#f4f4f4", text: "#222222", grid: "#dcdcdc", band: "#eaeaea" },
+            dark:        { bg: "#1e1e1e", text: "#eeeeee", grid: "#383838", band: "#272727" },
+            black:       { bg: "#000000", text: "#f2f2f2", grid: "#292929", band: "#111111" },
+            transparent: { bg: "transparent", text: "#222222", grid: "#cccccc", band: "none" },
         };
 
         let meta, columns, players, currentMatches = [], currentStats = [], currentWorms = null, wpFormula = null;
@@ -244,14 +262,41 @@
         const tb = {
             viewMode: document.getElementById("chartViewMode"),
             bgMode: document.getElementById("chartBgMode"),
-            shadeArea: document.getElementById("shadeAreaCheck"),
+            shadeWorm: document.getElementById("shadeWormCheck"),
+            shadeWp: document.getElementById("shadeWpCheck"),
             homeColor: document.getElementById("homeColorPick"),
             awayColor: document.getElementById("awayColorPick"),
+            textColor: document.getElementById("textColorPick"),
+            gridColor: document.getElementById("gridColorPick"),
             homeLabel: document.getElementById("homeColorLabel"),
             awayLabel: document.getElementById("awayColorLabel"),
             wormWrap: document.getElementById("wormWrap"),
             wpWrap: document.getElementById("wpWrap"),
+            overlayWrap: document.getElementById("overlayWrap"),
         };
+
+        function hexToRgb(hex) {
+            const h = hex.replace("#", "");
+            return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+        }
+
+        function colorDistance(c1, c2) {
+            const [r1, g1, b1] = hexToRgb(c1), [r2, g2, b2] = hexToRgb(c2);
+            return Math.sqrt((r1 - r2) ** 2 + (g1 - g2) ** 2 + (b1 - b2) ** 2);
+        }
+
+        function assignClubColors(ht, at) {
+            const hObj = CLUB_COLORS[ht] || { primary: "#1a65b8", alt: "#5b9bd5" };
+            const aObj = CLUB_COLORS[at] || { primary: "#c93b3b", alt: "#f28e2b" };
+            let hCol = hObj.primary;
+            let aCol = aObj.primary;
+            // Auto-switch away team to alternate club color if primary colors are visually too close
+            if (colorDistance(hCol, aCol) < 95) {
+                aCol = aObj.alt;
+            }
+            tb.homeColor.value = hCol;
+            tb.awayColor.value = aCol;
+        }
 
         async function loadWpFormula() {
             try {
@@ -353,20 +398,112 @@
 
         function formatClock(sec) {
             if (sec === null || sec === undefined) return "";
-            const m = Math.floor(sec / 60), s = sec % 60;
+            const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
             return `${m}:${String(s).padStart(2, "0")}`;
         }
 
-        function computeWpAtEvent(margin, estRem, fracRem, is2020) {
-            if (!wpFormula) return 0.5;
-            const c = wpFormula.coefficients;
+        function evalWpFormula(margin, estRem, fracRem, lastScorer, mom5, mom10, totalPts, is2020) {
+            const c = (wpFormula && wpFormula.coefficients) || {};
+            const intercept = wpFormula ? (wpFormula.intercept || 0.19540) : 0.19540;
             const marginScaled = margin / Math.sqrt(estRem + 60.0);
-            let z = (wpFormula.intercept || 0.0)
-                + (c.margin_scaled || 5.738872) * marginScaled
-                + (c.margin || -0.017096) * margin
-                + (c.frac_remaining || -0.222547) * fracRem
-                + (c.is_2020 || 0.008227) * (is2020 ? 1 : 0);
+            const z = intercept
+                + (c.margin_scaled ?? 5.738872) * marginScaled
+                + (c.margin ?? -0.017096) * margin
+                + (c.frac_remaining ?? -0.222547) * fracRem
+                + (c.last_scorer ?? 0.037947) * lastScorer
+                + (c.momentum_5m ?? -0.000698) * mom5
+                + (c.momentum_10m ?? 0.003285) * mom10
+                + (c.total_pts ?? -0.000423) * totalPts
+                + (c.is_2020 ?? 0.008227) * (is2020 ? 1 : 0);
             return 1.0 / (1.0 + Math.exp(-z));
+        }
+
+        // Build 5-second continuous timeline + exact scoring-event points
+        function buildContinuousTimeline(w, ht, at, seasonYr) {
+            const is2020 = seasonYr === 2020;
+            const expQSec = is2020 ? 1460 : 1830;
+            const expMatchSec = 4 * expQSec;
+            const qSecs = (w.q_secs && w.q_secs.length) ? w.q_secs : [expQSec, expQSec, expQSec, expQSec];
+            const totalSecs = qSecs.reduce((s, x) => s + (x || expQSec), 0);
+            const qStarts = [0];
+            for (let i = 0; i < qSecs.length; i++) qStarts.push(qStarts[i] + (qSecs[i] || expQSec));
+
+            const evs = w.ev || [];
+            let maxAbs = 6;
+            const wormPts = [{ t: 0, diff: 0 }];
+            const wpPts = [];
+            const eventDots = [];
+
+            let hSc = 0, aSc = 0, lastScorer = 0;
+            const marginHistory = [[0, 0]]; // [estElapsed, margin]
+            let evPtr = 0;
+
+            for (let q = 0; q < qSecs.length; q++) {
+                const qDur = qSecs[q] || expQSec;
+                const qEvs = evs.filter(e => (e[0] || 1) - 1 === q);
+                const timesSet = new Set();
+                for (let s = 0; s <= qDur; s += 5) timesSet.add(s);
+                for (const e of qEvs) if (e[1] !== null && e[1] !== undefined) timesSet.add(e[1]);
+                timesSet.add(qDur);
+                const times = [...timesSet].sort((a, b) => a - b);
+
+                let qPtr = 0;
+                let goalsThisQ = 0;
+
+                for (const qt of times) {
+                    let scoredHere = null;
+                    while (qPtr < qEvs.length && (qEvs[qPtr][1] || 0) <= qt) {
+                        const e = qEvs[qPtr];
+                        hSc = e[5] ?? hSc;
+                        aSc = e[6] ?? aSc;
+                        if (e[3] === 1) goalsThisQ++;
+                        lastScorer = e[2] === 1 ? 1 : -1;
+                        const diffNow = hSc - aSc;
+                        if (Math.abs(diffNow) > maxAbs) maxAbs = Math.abs(diffNow);
+                        const estElapNow = q * expQSec + (e[1] || 0);
+                        marginHistory.push([estElapNow, diffNow]);
+                        wormPts.push({ t: qStarts[q] + (e[1] || 0), diff: diffNow });
+                        scoredHere = e;
+                        qPtr++;
+                    }
+
+                    const estQDur = Math.max(qt + 30, (is2020 ? 1200 : 1620) + (is2020 ? 40 : 50) * goalsThisQ);
+                    const estRem = Math.max((estQDur - qt) + (3 - q) * expQSec, 1);
+                    const fracRem = Math.min(estRem / expMatchSec, 1.0);
+
+                    const currEstElap = q * expQSec + qt;
+                    let m5 = 0, m10 = 0;
+                    for (const [htime, hmar] of marginHistory) {
+                        if (htime <= currEstElap - 300) m5 = hmar;
+                        if (htime <= currEstElap - 600) m10 = hmar;
+                    }
+
+                    const diff = hSc - aSc;
+                    const wpVal = evalWpFormula(diff, estRem, fracRem, lastScorer, diff - m5, diff - m10, hSc + aSc, is2020);
+                    const globalT = qStarts[q] + qt;
+                    wpPts.push({ t: globalT, wp: wpVal });
+
+                    if (scoredHere) {
+                        const typeTxt = scoredHere[3] === 1 ? "GOAL" : (scoredHere[3] === 3 ? "RUSHED BEHIND" : "BEHIND");
+                        const teamTxt = scoredHere[2] === 1 ? ht : at;
+                        const tipTxt = `Q${scoredHere[0]} ${formatClock(scoredHere[1])} — ${typeTxt} ${scoredHere[7] || ""} (${teamTxt})<br>` +
+                            `<b>${ht} ${hSc} – ${at} ${aSc}</b> (${diff > 0 ? "+" + diff : diff})<br>` +
+                            `<b>Live Win Prob:</b> ${ht} ${(wpVal * 100).toFixed(1)}% | ${at} ${((1 - wpVal) * 100).toFixed(1)}%`;
+                        eventDots.push({
+                            t: globalT, diff, wp: wpVal,
+                            isGoal: scoredHere[3] === 1,
+                            isHome: scoredHere[2] === 1,
+                            tip: tipTxt,
+                        });
+                    }
+                }
+            }
+
+            const finalDiff = wormPts[wormPts.length - 1].diff;
+            wormPts.push({ t: totalSecs, diff: finalDiff });
+            wpPts[wpPts.length - 1].wp = finalDiff > 0 ? 1.0 : (finalDiff < 0 ? 0.0 : 0.5);
+
+            return { qSecs, qStarts, totalSecs, maxAbs, wormPts, wpPts, eventDots };
         }
 
         function renderCustomCharts() {
@@ -378,211 +515,192 @@
             const ht = meta.teams[m[5]] || "Home";
             const at = meta.teams[m[6]] || "Away";
             const yr = Number(document.getElementById("seasonSel").value);
-            const is2020 = yr === 2020;
-            const expQSec = is2020 ? 1460 : 1830;
-            const expMatchSec = 4 * expQSec;
 
-            // Visibility modes
             const vm = tb.viewMode.value;
             tb.wormWrap.style.display = (vm === "both" || vm === "worm") ? "block" : "none";
             tb.wpWrap.style.display = (vm === "both" || vm === "wp") ? "block" : "none";
+            tb.overlayWrap.style.display = (vm === "overlay") ? "block" : "none";
 
-            // Theme colors
-            const theme = THEMES[tb.bgMode.value] || THEMES.white;
-            document.querySelectorAll(".chart-viewport").forEach(el => {
-                el.style.backgroundColor = theme.bg;
-                el.style.borderColor = theme.border;
-            });
-            document.querySelectorAll(".chart-title").forEach(el => {
-                el.style.color = theme.text;
-            });
-
+            const bgVal = tb.bgMode.value;
+            const themeBg = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.white).bg;
+            const bandColor = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.white).band;
+            const textColor = tb.textColor.value;
+            const gridColor = tb.gridColor.value;
             const hColor = tb.homeColor.value;
             const aColor = tb.awayColor.value;
-            const shadeArea = tb.shadeArea.checked;
+            const shadeWorm = tb.shadeWorm.checked;
+            const shadeWp = tb.shadeWp.checked;
 
-            const W = 860, H = 250, padL = 48, padR = 24, padT = 22, padB = 26;
+            document.querySelectorAll(".chart-viewport").forEach(el => {
+                el.style.backgroundColor = themeBg;
+                el.style.borderColor = gridColor;
+            });
+
+            const { qSecs, qStarts, totalSecs, maxAbs, wormPts, wpPts, eventDots } = buildContinuousTimeline(w, ht, at, yr);
+
+            const W = 880, H = (vm === "overlay" ? 300 : 250), padL = 48, padR = 48, padT = 22, padB = 26;
             const plotW = W - padL - padR, plotH = H - padT - padB;
-
-            const qSecs = (w.q_secs && w.q_secs.length) ? w.q_secs : [expQSec, expQSec, expQSec, expQSec];
-            const totalSecs = qSecs.reduce((s, x) => s + (x || expQSec), 0);
-            const qStarts = [0];
-            for (let i = 0; i < qSecs.length; i++) qStarts.push(qStarts[i] + (qSecs[i] || expQSec));
-
-            const evs = w.ev;
-            let maxAbs = 6; // Force 0 line to always exist inside valid range
-            const wormPts = [{ t: 0, diff: 0, label: "Start (0–0)" }];
-            const wpPts = [{ t: 0, wp: computeWpAtEvent(0, expMatchSec, 1.0, is2020), label: "Start (0–0)" }];
-
-            for (const e of evs) {
-                const q = (e[0] || 1) - 1;
-                const t = (qStarts[q] || 0) + (e[1] || 0);
-                const diff = (e[5] ?? 0) - (e[6] ?? 0);
-                if (Math.abs(diff) > maxAbs) maxAbs = Math.abs(diff);
-
-                const estRem = Math.max(expMatchSec - ((q * expQSec) + Math.min(e[1] || 0, expQSec)), 1.0);
-                const fracRem = estRem / expMatchSec;
-                const wpVal = computeWpAtEvent(diff, estRem, fracRem, is2020);
-
-                const typeTxt = e[3] === 1 ? "GOAL" : (e[3] === 3 ? "RUSHED BEHIND" : "BEHIND");
-                const teamTxt = e[2] === 1 ? ht : at;
-                const tipTxt = `Q${e[0]} ${formatClock(e[1])} — ${typeTxt} ${e[7] || ""} (${teamTxt})<br>` +
-                               `<b>${ht} ${e[5]} – ${at} ${e[6]}</b> (${diff > 0 ? "+" + diff : diff})<br>` +
-                               `<b>Win Prob:</b> ${ht} ${(wpVal * 100).toFixed(1)}% | ${at} ${((1 - wpVal) * 100).toFixed(1)}%`;
-
-                wormPts.push({ t, diff, isGoal: e[3] === 1, isHome: e[2] === 1, tip: tipTxt });
-                wpPts.push({ t, wp: wpVal, isGoal: e[3] === 1, isHome: e[2] === 1, tip: tipTxt });
-            }
-
-            const finalDiff = wormPts[wormPts.length - 1].diff;
-            wormPts.push({ t: totalSecs, diff: finalDiff, label: "Final" });
-            wpPts.push({ t: totalSecs, wp: finalDiff > 0 ? 1.0 : (finalDiff < 0 ? 0.0 : 0.5), label: "Final" });
-
             const xOf = t => padL + (t / totalSecs) * plotW;
 
-            // Shared quarter bands background
+            const yMax = Math.ceil((maxAbs + 4) / 6) * 6;
+            const yOfWorm = d => padT + ((yMax - d) / (2 * yMax)) * plotH;
+            const yZeroWorm = yOfWorm(0);
+
+            const yOfWp = p => padT + (1.0 - p) * plotH;
+            const yMidWp = yOfWp(0.5);
+
             const buildBands = () => {
                 let bands = "";
                 const qLabels = ["Q1", "Q2", "Q3", "Q4", "OT"];
                 for (let i = 0; i < qSecs.length; i++) {
                     const x1 = xOf(qStarts[i]), x2 = xOf(qStarts[i + 1]);
-                    const fill = i % 2 === 0 ? theme.band : theme.bg;
-                    bands += `<rect x="${x1}" y="${padT}" width="${x2 - x1}" height="${plotH}" fill="${fill}" />`;
-                    bands += `<line x1="${x2}" y1="${padT}" x2="${x2}" y2="${padT + plotH}" stroke="${theme.grid}" stroke-dasharray="3,3" />`;
-                    bands += `<text x="${(x1 + x2) / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="${theme.text}">${qLabels[i] || "Q" + (i + 1)}</text>`;
+                    if (bandColor !== "none") {
+                        const fill = i % 2 === 0 ? bandColor : themeBg;
+                        if (fill !== "transparent") {
+                            bands += `<rect x="${x1}" y="${padT}" width="${x2 - x1}" height="${plotH}" fill="${fill}" />`;
+                        }
+                    }
+                    bands += `<line x1="${x2}" y1="${padT}" x2="${x2}" y2="${padT + plotH}" stroke="${gridColor}" stroke-dasharray="3,3" />`;
+                    bands += `<text x="${(x1 + x2) / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="${textColor}">${qLabels[i] || "Q" + (i + 1)}</text>`;
                 }
                 return bands;
             };
 
-            // ----------------------------------------------------
-            // 1. SCORE WORM SVG
-            // ----------------------------------------------------
-            const yMax = Math.ceil((maxAbs + 4) / 6) * 6;
-            const yOfWorm = d => padT + ((yMax - d) / (2 * yMax)) * plotH;
-            const yZeroWorm = yOfWorm(0);
-
-            // Shaded polygons between worm line and 0 line
-            let shadedAreaSvg = "";
-            if (shadeArea) {
-                let areaHome = "";
-                let areaAway = "";
-                // Build clipped polygon chunks above and below 0
-                for (let i = 0; i < wormPts.length - 1; i++) {
-                    const p1 = wormPts[i], p2 = wormPts[i + 1];
-                    const x1 = xOf(p1.t), x2 = xOf(p2.t);
-                    const y1 = yOfWorm(p1.diff);
-                    // stepped horizontal segment
-                    const pathChunk = `M ${x1} ${yZeroWorm} L ${x1} ${y1} L ${x2} ${y1} L ${x2} ${yZeroWorm} Z`;
-                    if (p1.diff >= 0) areaHome += `<path d="${pathChunk}" fill="${hColor}" opacity="0.22" />`;
-                    else areaAway += `<path d="${pathChunk}" fill="${aColor}" opacity="0.22" />`;
-                }
-                shadedAreaSvg = areaHome + areaAway;
-            }
-
-            let yGridWorm = "";
-            const step = yMax <= 24 ? 6 : (yMax <= 60 ? 12 : 24);
-            for (let v = -yMax; v <= yMax; v += step) {
-                const y = yOfWorm(v);
-                if (v === 0) continue;
-                yGridWorm += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${theme.grid}" stroke-width="1" />`;
-                yGridWorm += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="${theme.text}">${v > 0 ? "+" + v : v}</text>`;
-            }
-
-            // Explicit, guaranteed, unmissable 0-line
-            const zeroLineWorm = `
-                <line x1="${padL}" y1="${yZeroWorm}" x2="${W - padR}" y2="${yZeroWorm}" stroke="${theme.zero}" stroke-width="1.8" />
-                <text x="${padL - 6}" y="${yZeroWorm + 4}" text-anchor="end" font-size="10" font-weight="bold" fill="${theme.zero}">0</text>
-            `;
-
+            // Stepped Score Worm Path + Area Path
             let dWorm = `M ${xOf(wormPts[0].t)} ${yOfWorm(wormPts[0].diff)}`;
             for (let i = 1; i < wormPts.length; i++) {
                 dWorm += ` L ${xOf(wormPts[i].t)} ${yOfWorm(wormPts[i - 1].diff)} L ${xOf(wormPts[i].t)} ${yOfWorm(wormPts[i].diff)}`;
             }
+            const dWormArea = `${dWorm} L ${xOf(wormPts[wormPts.length - 1].t)} ${yZeroWorm} L ${xOf(wormPts[0].t)} ${yZeroWorm} Z`;
 
+            // Continuous 5s Win Prob Path + Area Path
+            let dWp = `M ${xOf(wpPts[0].t).toFixed(1)} ${yOfWp(wpPts[0].wp).toFixed(1)}`;
+            for (let i = 1; i < wpPts.length; i++) {
+                dWp += ` L ${xOf(wpPts[i].t).toFixed(1)} ${yOfWp(wpPts[i].wp).toFixed(1)}`;
+            }
+            const dWpArea = `${dWp} L ${xOf(wpPts[wpPts.length - 1].t).toFixed(1)} ${yMidWp} L ${xOf(wpPts[0].t).toFixed(1)} ${yMidWp} Z`;
+
+            const bgRect = themeBg !== "transparent" ? `<rect width="${W}" height="${H}" fill="${themeBg}" />` : "";
+
+            // ----------------------------------------------------
+            // 1. SCORE WORM SVG (with exact <clipPath> shading)
+            // ----------------------------------------------------
+            let yGridWorm = "";
+            const step = yMax <= 24 ? 6 : (yMax <= 60 ? 12 : 24);
+            for (let v = -yMax; v <= yMax; v += step) {
+                if (v === 0) continue;
+                const y = yOfWorm(v);
+                yGridWorm += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${gridColor}" stroke-width="1" />`;
+                yGridWorm += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="${textColor}">${v > 0 ? "+" + v : v}</text>`;
+            }
+            const zeroLineWorm = `
+                <line x1="${padL}" y1="${yZeroWorm}" x2="${W - padR}" y2="${yZeroWorm}" stroke="${textColor}" stroke-width="1.8" />
+                <text x="${padL - 6}" y="${yZeroWorm + 4}" text-anchor="end" font-size="10" font-weight="bold" fill="${textColor}">0</text>
+            `;
+            const wormShadeSvg = shadeWorm ? `
+                <path d="${dWormArea}" fill="${hColor}" opacity="0.24" clip-path="url(#clipAboveZero)" />
+                <path d="${dWormArea}" fill="${aColor}" opacity="0.24" clip-path="url(#clipBelowZero)" />
+            ` : "";
             let dotsWorm = "";
-            for (let i = 1; i < wormPts.length - 1; i++) {
-                const p = wormPts[i];
-                const color = p.isHome ? hColor : aColor;
-                const r = p.isGoal ? 4 : 2.2;
-                dotsWorm += `<circle cx="${xOf(p.t)}" cy="${yOfWorm(p.diff)}" r="${r}" fill="${color}" stroke="#fff" stroke-width="0.8" class="chart-dot" data-tip="${AFL.escapeHtml(p.tip)}" />`;
+            for (const p of eventDots) {
+                dotsWorm += `<circle cx="${xOf(p.t)}" cy="${yOfWorm(p.diff)}" r="${p.isGoal ? 4 : 2.2}" fill="${p.isHome ? hColor : aColor}" stroke="${themeBg === 'transparent' ? '#fff' : themeBg}" stroke-width="0.9" class="chart-dot" data-tip="${AFL.escapeHtml(p.tip)}" />`;
             }
 
             document.getElementById("wormChart").innerHTML = `
                 <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" id="svgWorm">
-                    <rect width="${W}" height="${H}" fill="${theme.bg}" />
+                    <defs>
+                        <clipPath id="clipAboveZero"><rect x="${padL}" y="${padT}" width="${plotW}" height="${yZeroWorm - padT}" /></clipPath>
+                        <clipPath id="clipBelowZero"><rect x="${padL}" y="${yZeroWorm}" width="${plotW}" height="${padT + plotH - yZeroWorm}" /></clipPath>
+                    </defs>
+                    ${bgRect}
                     ${buildBands()}
-                    ${shadedAreaSvg}
+                    ${wormShadeSvg}
                     ${yGridWorm}
                     ${zeroLineWorm}
                     <text x="${padL + 6}" y="${padT + 13}" font-size="11" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)} ahead</text>
                     <text x="${padL + 6}" y="${padT + plotH - 5}" font-size="11" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)} ahead</text>
-                    <path d="${dWorm}" fill="none" stroke="${theme.text}" stroke-width="2.2" />
+                    <path d="${dWorm}" fill="none" stroke="${textColor}" stroke-width="2.2" />
                     ${dotsWorm}
                 </svg>
             `;
 
             // ----------------------------------------------------
-            // 2. LIVE WIN PROBABILITY SVG
+            // 2. LIVE WIN PROBABILITY SVG (continuous 5s + exact <clipPath> shading)
             // ----------------------------------------------------
-            const yOfWp = p => padT + (1.0 - p) * plotH;
-            const yMidWp = yOfWp(0.5);
-
-            let shadedWpSvg = "";
-            if (shadeArea) {
-                let areaHomeWp = "";
-                let areaAwayWp = "";
-                for (let i = 0; i < wpPts.length - 1; i++) {
-                    const p1 = wpPts[i], p2 = wpPts[i + 1];
-                    const x1 = xOf(p1.t), x2 = xOf(p2.t);
-                    const y1 = yOfWp(p1.wp);
-                    const pathChunk = `M ${x1} ${yMidWp} L ${x1} ${y1} L ${x2} ${y1} L ${x2} ${yMidWp} Z`;
-                    if (p1.wp >= 0.5) areaHomeWp += `<path d="${pathChunk}" fill="${hColor}" opacity="0.22" />`;
-                    else areaAwayWp += `<path d="${pathChunk}" fill="${aColor}" opacity="0.22" />`;
-                }
-                shadedWpSvg = areaHomeWp + areaAwayWp;
-            }
-
             let yGridWp = "";
             [0.0, 0.25, 0.75, 1.0].forEach(p => {
                 const y = yOfWp(p);
-                yGridWp += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${theme.grid}" stroke-width="1" />`;
-                yGridWp += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="${theme.text}">${Math.round(p * 100)}%</text>`;
+                yGridWp += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${gridColor}" stroke-width="1" />`;
+                yGridWp += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="${textColor}">${Math.round(p * 100)}%</text>`;
             });
-
-            // Explicit 50% line
             const midLineWp = `
-                <line x1="${padL}" y1="${yMidWp}" x2="${W - padR}" y2="${yMidWp}" stroke="${theme.zero}" stroke-width="1.8" stroke-dasharray="4,4" />
-                <text x="${padL - 6}" y="${yMidWp + 4}" text-anchor="end" font-size="10" font-weight="bold" fill="${theme.zero}">50%</text>
+                <line x1="${padL}" y1="${yMidWp}" x2="${W - padR}" y2="${yMidWp}" stroke="${textColor}" stroke-width="1.6" stroke-dasharray="4,4" />
+                <text x="${padL - 6}" y="${yMidWp + 4}" text-anchor="end" font-size="10" font-weight="bold" fill="${textColor}">50%</text>
             `;
-
-            let dWp = `M ${xOf(wpPts[0].t)} ${yOfWp(wpPts[0].wp)}`;
-            for (let i = 1; i < wpPts.length; i++) {
-                dWp += ` L ${xOf(wpPts[i].t)} ${yOfWp(wpPts[i].wp)}`;
-            }
-
+            const wpShadeSvg = shadeWp ? `
+                <path d="${dWpArea}" fill="${hColor}" opacity="0.24" clip-path="url(#clipAboveMid)" />
+                <path d="${dWpArea}" fill="${aColor}" opacity="0.24" clip-path="url(#clipBelowMid)" />
+            ` : "";
             let dotsWp = "";
-            for (let i = 1; i < wpPts.length - 1; i++) {
-                const p = wpPts[i];
-                const color = p.wp >= 0.5 ? hColor : aColor;
-                const r = p.isGoal ? 3.8 : 2;
-                dotsWp += `<circle cx="${xOf(p.t)}" cy="${yOfWp(p.wp)}" r="${r}" fill="${color}" stroke="#fff" stroke-width="0.8" class="chart-dot" data-tip="${AFL.escapeHtml(p.tip)}" />`;
+            for (const p of eventDots) {
+                dotsWp += `<circle cx="${xOf(p.t)}" cy="${yOfWp(p.wp)}" r="${p.isGoal ? 3.8 : 2}" fill="${p.wp >= 0.5 ? hColor : aColor}" stroke="${themeBg === 'transparent' ? '#fff' : themeBg}" stroke-width="0.8" class="chart-dot" data-tip="${AFL.escapeHtml(p.tip)}" />`;
             }
 
             document.getElementById("wpChart").innerHTML = `
                 <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" id="svgWp">
-                    <rect width="${W}" height="${H}" fill="${theme.bg}" />
+                    <defs>
+                        <clipPath id="clipAboveMid"><rect x="${padL}" y="${padT}" width="${plotW}" height="${yMidWp - padT}" /></clipPath>
+                        <clipPath id="clipBelowMid"><rect x="${padL}" y="${yMidWp}" width="${plotW}" height="${padT + plotH - yMidWp}" /></clipPath>
+                    </defs>
+                    ${bgRect}
                     ${buildBands()}
-                    ${shadedWpSvg}
+                    ${wpShadeSvg}
                     ${yGridWp}
                     ${midLineWp}
                     <text x="${padL + 6}" y="${padT + 13}" font-size="11" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)} 100%</text>
                     <text x="${padL + 6}" y="${padT + plotH - 5}" font-size="11" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)} 100%</text>
-                    <path d="${dWp}" fill="none" stroke="${theme.text}" stroke-width="2.2" />
+                    <path d="${dWp}" fill="none" stroke="${textColor}" stroke-width="2.2" />
                     ${dotsWp}
                 </svg>
             `;
 
-            // Tooltips
+            // ----------------------------------------------------
+            // 3. OVERLAY SVG (Margin Left + Win Prob Right)
+            // ----------------------------------------------------
+            let rightLabels = "";
+            [0.0, 0.25, 0.50, 0.75, 1.0].forEach(p => {
+                rightLabels += `<text x="${W - padR + 6}" y="${yOfWp(p) + 4}" text-anchor="start" font-size="10" fill="${textColor}">${Math.round(p * 100)}%</text>`;
+            });
+            const overlayWormShade = shadeWorm ? `
+                <path d="${dWormArea}" fill="${hColor}" opacity="0.16" clip-path="url(#clipOvAbove)" />
+                <path d="${dWormArea}" fill="${aColor}" opacity="0.16" clip-path="url(#clipOvBelow)" />
+            ` : "";
+            const overlayWpShade = shadeWp ? `
+                <path d="${dWpArea}" fill="${hColor}" opacity="0.22" clip-path="url(#clipOvAbove)" />
+                <path d="${dWpArea}" fill="${aColor}" opacity="0.22" clip-path="url(#clipOvBelow)" />
+            ` : "";
+
+            document.getElementById("overlayChart").innerHTML = `
+                <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" id="svgOverlay">
+                    <defs>
+                        <clipPath id="clipOvAbove"><rect x="${padL}" y="${padT}" width="${plotW}" height="${yZeroWorm - padT}" /></clipPath>
+                        <clipPath id="clipOvBelow"><rect x="${padL}" y="${yZeroWorm}" width="${plotW}" height="${padT + plotH - yZeroWorm}" /></clipPath>
+                    </defs>
+                    ${bgRect}
+                    ${buildBands()}
+                    ${overlayWormShade}
+                    ${overlayWpShade}
+                    ${yGridWorm}
+                    ${zeroLineWorm}
+                    ${rightLabels}
+                    <text x="${padL + 6}" y="${padT + 13}" font-size="11" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)} | Solid: Margin, Dashed: Win Prob%</text>
+                    <text x="${padL + 6}" y="${padT + plotH - 5}" font-size="11" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)}</text>
+                    <path d="${dWorm}" fill="none" stroke="${textColor}" stroke-width="2.0" />
+                    <path d="${dWp}" fill="none" stroke="${hColor}" stroke-width="2.0" stroke-dasharray="5,3" />
+                    ${dotsWorm}
+                </svg>
+            `;
+
             const tt = document.getElementById("wormTooltip");
             document.querySelectorAll(".chart-dot").forEach(dot => {
                 dot.addEventListener("mouseenter", e => {
@@ -609,9 +727,7 @@
             document.getElementById("boxTitle").textContent = `${m[3]} (${m[1]}): ${ht} ${m[9] ?? ""} vs ${at} ${m[12] ?? ""} — ${meta.venues[m[4]] || ""}`;
             document.getElementById("boxWrap").style.display = "block";
 
-            // Auto-assign team colors
-            tb.homeColor.value = CLUB_COLORS[ht] || "#1a65b8";
-            tb.awayColor.value = CLUB_COLORS[at] || "#c93b3b";
+            assignClubColors(ht, at);
             tb.homeLabel.textContent = ht;
             tb.awayLabel.textContent = at;
 
@@ -675,49 +791,60 @@
             document.getElementById("boxWrap").scrollIntoView({ behavior: "smooth" });
         }
 
-        // ----------------------------------------------------
-        // EXPORT TO PNG & SVG (A)
-        // ----------------------------------------------------
+        function getActiveSvgs() {
+            const vm = tb.viewMode.value;
+            if (vm === "overlay") return [document.getElementById("svgOverlay")].filter(Boolean);
+            if (vm === "worm") return [document.getElementById("svgWorm")].filter(Boolean);
+            if (vm === "wp") return [document.getElementById("svgWp")].filter(Boolean);
+            return [document.getElementById("svgWorm"), document.getElementById("svgWp")].filter(Boolean);
+        }
+
         function exportSvg() {
-            const svgEl = document.querySelector("#svgWorm") || document.querySelector("#svgWp");
-            if (!svgEl) return;
+            const svgs = getActiveSvgs();
+            if (!svgs.length) return;
             const serializer = new XMLSerializer();
-            const source = '<?xml version="1.0" standalone="no"?>\r\n' + serializer.serializeToString(svgEl);
+            let source = "";
+            if (svgs.length === 1) {
+                source = '<?xml version="1.0" standalone="no"?>\r\n' + serializer.serializeToString(svgs[0]);
+            } else {
+                const W = 880, H_ONE = 250, gap = 14;
+                const inner1 = svgs[0].innerHTML;
+                const inner2 = svgs[1].innerHTML;
+                source = `<?xml version="1.0" standalone="no"?>\r\n<svg width="${W}" height="${H_ONE * 2 + gap}" viewBox="0 0 ${W} ${H_ONE * 2 + gap}" xmlns="http://www.w3.org/2000/svg"><g>${inner1}</g><g transform="translate(0,${H_ONE + gap})">${inner2}</g></svg>`;
+            }
             const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `afl_score_worm_${currentMatches[activeMatchIdx][1]}.svg`;
+            a.download = `afl_chart_${currentMatches[activeMatchIdx][1]}.svg`;
             a.click();
             URL.revokeObjectURL(url);
         }
 
         function exportPng() {
-            const svgs = [];
-            const vm = tb.viewMode.value;
-            if ((vm === "both" || vm === "worm") && document.getElementById("svgWorm")) svgs.push(document.getElementById("svgWorm"));
-            if ((vm === "both" || vm === "wp") && document.getElementById("svgWp")) svgs.push(document.getElementById("svgWp"));
+            const svgs = getActiveSvgs();
             if (!svgs.length) return;
 
-            const W = 860, H_ONE = 250, gap = 16;
+            const W = 880;
+            const H_ONE = tb.viewMode.value === "overlay" ? 300 : 250;
+            const gap = 16;
             const totalH = svgs.length * H_ONE + (svgs.length - 1) * gap;
 
             const canvas = document.createElement("canvas");
-            canvas.width = W * 2; // 2x DPI for crisp high-res image
+            canvas.width = W * 2;
             canvas.height = totalH * 2;
             const ctx = canvas.getContext("2d");
             ctx.scale(2, 2);
 
-            const theme = THEMES[tb.bgMode.value] || THEMES.white;
-            if (theme.bg !== "transparent") {
-                ctx.fillStyle = theme.bg;
+            const bgVal = tb.bgMode.value;
+            if (bgVal !== "transparent") {
+                ctx.fillStyle = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.white).bg;
                 ctx.fillRect(0, 0, W, totalH);
             }
 
             let loaded = 0;
             svgs.forEach((svg, idx) => {
-                const serializer = new XMLSerializer();
-                const source = serializer.serializeToString(svg);
+                const source = new XMLSerializer().serializeToString(svg);
                 const img = new Image();
                 img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(source);
                 img.onload = () => {
@@ -725,7 +852,7 @@
                     loaded++;
                     if (loaded === svgs.length) {
                         const a = document.createElement("a");
-                        a.download = `afl_score_worm_${currentMatches[activeMatchIdx][1]}.png`;
+                        a.download = `afl_chart_${currentMatches[activeMatchIdx][1]}.png`;
                         a.href = canvas.toDataURL("image/png");
                         a.click();
                     }
@@ -753,8 +880,15 @@
             document.getElementById("roundSel").addEventListener("change", renderMatches);
             document.getElementById("teamSel").addEventListener("change", renderMatches);
 
-            // Live Chart Toolbar Event Listeners
-            [tb.viewMode, tb.bgMode, tb.shadeArea, tb.homeColor, tb.awayColor].forEach(el => {
+            // Auto-update default text/grid colors when switching background preset
+            tb.bgMode.addEventListener("change", () => {
+                const def = BG_DEFAULTS[tb.bgMode.value] || BG_DEFAULTS.white;
+                tb.textColor.value = def.text;
+                tb.gridColor.value = def.grid;
+                renderCustomCharts();
+            });
+
+            [tb.viewMode, tb.shadeWorm, tb.shadeWp, tb.homeColor, tb.awayColor, tb.textColor, tb.gridColor].forEach(el => {
                 el.addEventListener("change", renderCustomCharts);
                 el.addEventListener("input", renderCustomCharts);
             });
