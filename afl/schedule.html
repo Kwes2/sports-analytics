@@ -64,19 +64,12 @@
             padding: 6px;
             overflow-x: auto;
             margin-bottom: 10px;
-            /* Checkerboard hint behind transparent SVGs in preview only */
             background-image: linear-gradient(45deg, #f3f3f3 25%, transparent 25%),
                               linear-gradient(-45deg, #f3f3f3 25%, transparent 25%),
                               linear-gradient(45deg, transparent 75%, #f3f3f3 75%),
                               linear-gradient(-45deg, transparent 75%, #f3f3f3 75%);
             background-size: 16px 16px;
             background-position: 0 0, 0 8px, 8px -8px, -8px 0;
-        }
-        .chart-title {
-            font-size: 12px;
-            font-weight: bold;
-            margin: 4px 0 6px 4px;
-            color: #333;
         }
 
         #wormTooltip {
@@ -139,8 +132,8 @@
                 <div class="tb-group">
                     <label for="chartViewMode">Display:</label>
                     <select id="chartViewMode">
-                        <option value="both" selected>Both (Stacked)</option>
-                        <option value="overlay">Overlay (Same Graph)</option>
+                        <option value="overlay" selected>Overlay (Same Graph)</option>
+                        <option value="both">Both (Stacked)</option>
                         <option value="worm">Score Worm Only</option>
                         <option value="wp">Win Probability Only</option>
                     </select>
@@ -149,17 +142,17 @@
                 <div class="tb-group">
                     <label for="chartBgMode">Background:</label>
                     <select id="chartBgMode">
-                        <option value="white" selected>White</option>
+                        <option value="transparent" selected>Transparent</option>
+                        <option value="white">White</option>
                         <option value="grey">Light Grey</option>
                         <option value="dark">Dark Theme</option>
                         <option value="black">OLED Black</option>
-                        <option value="transparent">Transparent</option>
                     </select>
                 </div>
 
                 <div class="tb-group">
                     <label><input type="checkbox" id="shadeWormCheck" checked> Shade Margin</label>
-                    <label><input type="checkbox" id="shadeWpCheck" checked> Shade Win Prob</label>
+                    <label><input type="checkbox" id="shadeWpCheck"> Shade Win Prob</label>
                 </div>
 
                 <div class="tb-group">
@@ -179,7 +172,7 @@
 
                 <div class="tb-group">
                     <label for="gridColorPick">Grid:</label>
-                    <input type="color" id="gridColorPick" value="#e0e0e0">
+                    <input type="color" id="gridColorPick" value="#cccccc">
                 </div>
 
                 <div class="tb-group">
@@ -188,18 +181,15 @@
                 </div>
             </div>
 
-            <div id="wormWrap">
-                <div class="chart-title">Scoring Progression (Score Worm)</div>
+            <div id="wormWrap" style="display:none;">
                 <div class="chart-viewport" id="wormChart"></div>
             </div>
 
-            <div id="wpWrap">
-                <div class="chart-title">Live Win Probability Curve (5-Second Continuous)</div>
+            <div id="wpWrap" style="display:none;">
                 <div class="chart-viewport" id="wpChart"></div>
             </div>
 
-            <div id="overlayWrap" style="display:none;">
-                <div class="chart-title">Overlay: Score Margin (Left) &amp; Live Win Probability (Right)</div>
+            <div id="overlayWrap">
                 <div class="chart-viewport" id="overlayChart"></div>
             </div>
         </div>
@@ -247,11 +237,11 @@
         };
 
         const BG_DEFAULTS = {
+            transparent: { bg: "transparent", text: "#222222", grid: "#cccccc", band: "none" },
             white:       { bg: "#ffffff", text: "#222222", grid: "#e5e5e5", band: "#f7f7f7" },
             grey:        { bg: "#f4f4f4", text: "#222222", grid: "#dcdcdc", band: "#eaeaea" },
             dark:        { bg: "#1e1e1e", text: "#eeeeee", grid: "#383838", band: "#272727" },
             black:       { bg: "#000000", text: "#f2f2f2", grid: "#292929", band: "#111111" },
-            transparent: { bg: "transparent", text: "#222222", grid: "#cccccc", band: "none" },
         };
 
         let meta, columns, players, currentMatches = [], currentStats = [], currentWorms = null, wpFormula = null;
@@ -290,7 +280,6 @@
             const aObj = CLUB_COLORS[at] || { primary: "#c93b3b", alt: "#f28e2b" };
             let hCol = hObj.primary;
             let aCol = aObj.primary;
-            // Auto-switch away team to alternate club color if primary colors are visually too close
             if (colorDistance(hCol, aCol) < 95) {
                 aCol = aObj.alt;
             }
@@ -418,7 +407,6 @@
             return 1.0 / (1.0 + Math.exp(-z));
         }
 
-        // Build 5-second continuous timeline + exact scoring-event points
         function buildContinuousTimeline(w, ht, at, seasonYr) {
             const is2020 = seasonYr === 2020;
             const expQSec = is2020 ? 1460 : 1830;
@@ -435,8 +423,7 @@
             const eventDots = [];
 
             let hSc = 0, aSc = 0, lastScorer = 0;
-            const marginHistory = [[0, 0]]; // [estElapsed, margin]
-            let evPtr = 0;
+            const marginHistory = [[0, 0]];
 
             for (let q = 0; q < qSecs.length; q++) {
                 const qDur = qSecs[q] || expQSec;
@@ -522,8 +509,8 @@
             tb.overlayWrap.style.display = (vm === "overlay") ? "block" : "none";
 
             const bgVal = tb.bgMode.value;
-            const themeBg = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.white).bg;
-            const bandColor = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.white).band;
+            const themeBg = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.transparent).bg;
+            const bandColor = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.transparent).band;
             const textColor = tb.textColor.value;
             const gridColor = tb.gridColor.value;
             const hColor = tb.homeColor.value;
@@ -538,7 +525,7 @@
 
             const { qSecs, qStarts, totalSecs, maxAbs, wormPts, wpPts, eventDots } = buildContinuousTimeline(w, ht, at, yr);
 
-            const W = 880, H = (vm === "overlay" ? 300 : 250), padL = 48, padR = 48, padT = 22, padB = 26;
+            const W = 900, H = (vm === "overlay" ? 300 : 250), padL = 62, padR = 64, padT = 22, padB = 28;
             const plotW = W - padL - padR, plotH = H - padT - padB;
             const xOf = t => padL + (t / totalSecs) * plotW;
 
@@ -566,14 +553,12 @@
                 return bands;
             };
 
-            // Stepped Score Worm Path + Area Path
             let dWorm = `M ${xOf(wormPts[0].t)} ${yOfWorm(wormPts[0].diff)}`;
             for (let i = 1; i < wormPts.length; i++) {
                 dWorm += ` L ${xOf(wormPts[i].t)} ${yOfWorm(wormPts[i - 1].diff)} L ${xOf(wormPts[i].t)} ${yOfWorm(wormPts[i].diff)}`;
             }
             const dWormArea = `${dWorm} L ${xOf(wormPts[wormPts.length - 1].t)} ${yZeroWorm} L ${xOf(wormPts[0].t)} ${yZeroWorm} Z`;
 
-            // Continuous 5s Win Prob Path + Area Path
             let dWp = `M ${xOf(wpPts[0].t).toFixed(1)} ${yOfWp(wpPts[0].wp).toFixed(1)}`;
             for (let i = 1; i < wpPts.length; i++) {
                 dWp += ` L ${xOf(wpPts[i].t).toFixed(1)} ${yOfWp(wpPts[i].wp).toFixed(1)}`;
@@ -581,9 +566,13 @@
             const dWpArea = `${dWp} L ${xOf(wpPts[wpPts.length - 1].t).toFixed(1)} ${yMidWp} L ${xOf(wpPts[0].t).toFixed(1)} ${yMidWp} Z`;
 
             const bgRect = themeBg !== "transparent" ? `<rect width="${W}" height="${H}" fill="${themeBg}" />` : "";
+            const midY = padT + plotH / 2;
+            const leftAxisTitle = `<text x="16" y="${midY}" text-anchor="middle" font-size="11" font-weight="bold" fill="${textColor}" transform="rotate(-90, 16, ${midY})">Score Margin</text>`;
+            const rightAxisTitle = `<text x="${W - 14}" y="${midY}" text-anchor="middle" font-size="11" font-weight="bold" fill="${textColor}" transform="rotate(90, ${W - 14}, ${midY})">Win Probability</text>`;
+            const leftWpAxisTitle = `<text x="16" y="${midY}" text-anchor="middle" font-size="11" font-weight="bold" fill="${textColor}" transform="rotate(-90, 16, ${midY})">Win Probability</text>`;
 
             // ----------------------------------------------------
-            // 1. SCORE WORM SVG (with exact <clipPath> shading)
+            // 1. SCORE WORM SVG
             // ----------------------------------------------------
             let yGridWorm = "";
             const step = yMax <= 24 ? 6 : (yMax <= 60 ? 12 : 24);
@@ -617,6 +606,7 @@
                     ${wormShadeSvg}
                     ${yGridWorm}
                     ${zeroLineWorm}
+                    ${leftAxisTitle}
                     <text x="${padL + 6}" y="${padT + 13}" font-size="11" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)} ahead</text>
                     <text x="${padL + 6}" y="${padT + plotH - 5}" font-size="11" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)} ahead</text>
                     <path d="${dWorm}" fill="none" stroke="${textColor}" stroke-width="2.2" />
@@ -625,7 +615,7 @@
             `;
 
             // ----------------------------------------------------
-            // 2. LIVE WIN PROBABILITY SVG (continuous 5s + exact <clipPath> shading)
+            // 2. LIVE WIN PROBABILITY SVG
             // ----------------------------------------------------
             let yGridWp = "";
             [0.0, 0.25, 0.75, 1.0].forEach(p => {
@@ -657,6 +647,7 @@
                     ${wpShadeSvg}
                     ${yGridWp}
                     ${midLineWp}
+                    ${leftWpAxisTitle}
                     <text x="${padL + 6}" y="${padT + 13}" font-size="11" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)} 100%</text>
                     <text x="${padL + 6}" y="${padT + plotH - 5}" font-size="11" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)} 100%</text>
                     <path d="${dWp}" fill="none" stroke="${textColor}" stroke-width="2.2" />
@@ -672,12 +663,12 @@
                 rightLabels += `<text x="${W - padR + 6}" y="${yOfWp(p) + 4}" text-anchor="start" font-size="10" fill="${textColor}">${Math.round(p * 100)}%</text>`;
             });
             const overlayWormShade = shadeWorm ? `
-                <path d="${dWormArea}" fill="${hColor}" opacity="0.16" clip-path="url(#clipOvAbove)" />
-                <path d="${dWormArea}" fill="${aColor}" opacity="0.16" clip-path="url(#clipOvBelow)" />
+                <path d="${dWormArea}" fill="${hColor}" opacity="0.20" clip-path="url(#clipOvAbove)" />
+                <path d="${dWormArea}" fill="${aColor}" opacity="0.20" clip-path="url(#clipOvBelow)" />
             ` : "";
             const overlayWpShade = shadeWp ? `
-                <path d="${dWpArea}" fill="${hColor}" opacity="0.22" clip-path="url(#clipOvAbove)" />
-                <path d="${dWpArea}" fill="${aColor}" opacity="0.22" clip-path="url(#clipOvBelow)" />
+                <path d="${dWpArea}" fill="${hColor}" opacity="0.18" clip-path="url(#clipOvAbove)" />
+                <path d="${dWpArea}" fill="${aColor}" opacity="0.18" clip-path="url(#clipOvBelow)" />
             ` : "";
 
             document.getElementById("overlayChart").innerHTML = `
@@ -692,10 +683,12 @@
                     ${overlayWpShade}
                     ${yGridWorm}
                     ${zeroLineWorm}
+                    ${leftAxisTitle}
                     ${rightLabels}
+                    ${rightAxisTitle}
                     <text x="${padL + 6}" y="${padT + 13}" font-size="11" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)} | Solid: Margin, Dashed: Win Prob%</text>
                     <text x="${padL + 6}" y="${padT + plotH - 5}" font-size="11" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)}</text>
-                    <path d="${dWorm}" fill="none" stroke="${textColor}" stroke-width="2.0" />
+                    <path d="${dWorm}" fill="none" stroke="${textColor}" stroke-width="2.1" />
                     <path d="${dWp}" fill="none" stroke="${hColor}" stroke-width="2.0" stroke-dasharray="5,3" />
                     ${dotsWorm}
                 </svg>
@@ -807,10 +800,8 @@
             if (svgs.length === 1) {
                 source = '<?xml version="1.0" standalone="no"?>\r\n' + serializer.serializeToString(svgs[0]);
             } else {
-                const W = 880, H_ONE = 250, gap = 14;
-                const inner1 = svgs[0].innerHTML;
-                const inner2 = svgs[1].innerHTML;
-                source = `<?xml version="1.0" standalone="no"?>\r\n<svg width="${W}" height="${H_ONE * 2 + gap}" viewBox="0 0 ${W} ${H_ONE * 2 + gap}" xmlns="http://www.w3.org/2000/svg"><g>${inner1}</g><g transform="translate(0,${H_ONE + gap})">${inner2}</g></svg>`;
+                const W = 900, H_ONE = 250, gap = 14;
+                source = `<?xml version="1.0" standalone="no"?>\r\n<svg width="${W}" height="${H_ONE * 2 + gap}" viewBox="0 0 ${W} ${H_ONE * 2 + gap}" xmlns="http://www.w3.org/2000/svg"><g>${svgs[0].innerHTML}</g><g transform="translate(0,${H_ONE + gap})">${svgs[1].innerHTML}</g></svg>`;
             }
             const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
             const url = URL.createObjectURL(blob);
@@ -825,7 +816,7 @@
             const svgs = getActiveSvgs();
             if (!svgs.length) return;
 
-            const W = 880;
+            const W = 900;
             const H_ONE = tb.viewMode.value === "overlay" ? 300 : 250;
             const gap = 16;
             const totalH = svgs.length * H_ONE + (svgs.length - 1) * gap;
@@ -838,7 +829,7 @@
 
             const bgVal = tb.bgMode.value;
             if (bgVal !== "transparent") {
-                ctx.fillStyle = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.white).bg;
+                ctx.fillStyle = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.transparent).bg;
                 ctx.fillRect(0, 0, W, totalH);
             }
 
@@ -880,9 +871,8 @@
             document.getElementById("roundSel").addEventListener("change", renderMatches);
             document.getElementById("teamSel").addEventListener("change", renderMatches);
 
-            // Auto-update default text/grid colors when switching background preset
             tb.bgMode.addEventListener("change", () => {
-                const def = BG_DEFAULTS[tb.bgMode.value] || BG_DEFAULTS.white;
+                const def = BG_DEFAULTS[tb.bgMode.value] || BG_DEFAULTS.transparent;
                 tb.textColor.value = def.text;
                 tb.gridColor.value = def.grid;
                 renderCustomCharts();
