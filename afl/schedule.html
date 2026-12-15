@@ -3,13 +3,58 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AFL Schedule & Box Scores | Sports Reference Hub</title>
-    <link rel="stylesheet" href="./styles.css?v=5">
+    <title>AFL Schedule, Score Worms & Box Scores | Sports Reference Hub</title>
+    <link rel="stylesheet" href="./styles.css?v=6">
+    <style>
+        .worm-panel {
+            border: 1px solid #999;
+            background: #fafafa;
+            padding: 12px 14px;
+            margin-bottom: 16px;
+        }
+        .worm-meta-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 6px 16px;
+            font-size: 12px;
+            margin-bottom: 10px;
+        }
+        .q-table {
+            width: auto !important;
+            border: 1px solid #aaa;
+            margin-bottom: 12px;
+            background: #fff;
+        }
+        .q-table th, .q-table td {
+            padding: 4px 10px;
+            border-bottom: 1px solid #ddd;
+            border-right: 1px solid #eee;
+        }
+        .q-table th { background: #eee; font-weight: bold; }
+        .svg-wrap {
+            position: relative;
+            background: #fff;
+            border: 1px solid #aaa;
+            padding: 8px;
+            overflow-x: auto;
+        }
+        #wormTooltip {
+            position: fixed;
+            display: none;
+            z-index: 9999;
+            background: #222;
+            color: #fff;
+            padding: 5px 8px;
+            font-size: 12px;
+            pointer-events: none;
+            border: 1px solid #000;
+        }
+    </style>
 </head>
 <body>
     <div id="aflHeader"></div>
-    <h1>AFL Match Schedule &amp; Box Scores</h1>
-    <p class="subtitle">Browse match results by season, round, or club. Click "View" on any match to inspect player stats.</p>
+    <h1>AFL Match Schedule, Score Worms &amp; Box Scores</h1>
+    <p class="subtitle">Browse match results, sort by Comeback or Lead Changes, and click "View" for the interactive Score Worm &amp; Box Score.</p>
 
     <div class="filter-panel">
         <div class="filter-row">
@@ -19,18 +64,21 @@
         </div>
     </div>
 
-    <div class="table-wrap" style="max-height: 45vh; margin-bottom: 18px;">
+    <div class="table-wrap" style="max-height: 44vh; margin-bottom: 16px;">
         <table>
             <thead>
-                <tr class="col-row single-head">
-                    <th class="left sticky-col">Date</th>
-                    <th class="left">Round</th>
-                    <th class="left">Home Team</th>
+                <tr class="col-row single-head" id="schedHead">
+                    <th class="left sticky-col" data-s="date">Date</th>
+                    <th class="left" data-s="round">Round</th>
+                    <th class="left" data-s="home">Home Team</th>
                     <th>Home</th>
-                    <th class="left">Away Team</th>
+                    <th class="left" data-s="away">Away Team</th>
                     <th>Away</th>
-                    <th class="left">Venue</th>
-                    <th>Box Score</th>
+                    <th data-s="margin">Margin</th>
+                    <th data-s="lc">Lead Changes</th>
+                    <th data-s="cb">Comeback</th>
+                    <th class="left" data-s="venue">Venue</th>
+                    <th>Details</th>
                 </tr>
             </thead>
             <tbody id="schedBody"></tbody>
@@ -38,7 +86,14 @@
     </div>
 
     <div id="boxWrap" style="display:none;">
-        <h2 id="boxTitle">Match Box Score</h2>
+        <h2 id="boxTitle">Match Details</h2>
+
+        <div class="worm-panel" id="wormPanel" style="display:none;">
+            <div class="worm-meta-grid" id="wormMeta"></div>
+            <table class="q-table" id="quarterTable"></table>
+            <div class="svg-wrap" id="wormChart"></div>
+        </div>
+
         <div class="table-wrap" style="max-height: 55vh;">
             <table>
                 <thead id="boxHead"></thead>
@@ -47,16 +102,36 @@
         </div>
     </div>
 
+    <div id="wormTooltip"></div>
+
     <script src="./shared.js?v=6"></script>
     <script>
     (function () {
         AFL.renderNav("schedule");
-        let meta, columns, players, currentMatches = [], currentStats = [];
+        let meta, columns, players, currentMatches = [], currentStats = [], currentWorms = null;
+        let sortKey = "date", sortDir = "asc";
         const BOX_KEYS = ["tog","disp","k","hb","mk","cm","g","b","tk","cl","cp","up","i50","r50","int","mg","pa","ho","af","rat"];
+
+        async function loadSeasonWorms(yr) {
+            try {
+                const comp = AFL.getComp();
+                const base = comp === "aflw" ? "./data/web_aflw" : "./data/web";
+                const tag = meta.built_at ? `?v=${encodeURIComponent(meta.built_at)}` : "";
+                const res = await fetch(`${base}/worms_${yr}.json${tag}`);
+                if (!res.ok) return null;
+                return await res.json();
+            } catch {
+                return null;
+            }
+        }
 
         async function loadSeasonData() {
             const yr = Number(document.getElementById("seasonSel").value);
-            [currentMatches, currentStats] = await Promise.all([AFL.loadSeasonMatches(yr), AFL.loadSeasonStats(yr)]);
+            [currentMatches, currentStats, currentWorms] = await Promise.all([
+                AFL.loadSeasonMatches(yr),
+                AFL.loadSeasonStats(yr),
+                loadSeasonWorms(yr),
+            ]);
 
             const roundSel = document.getElementById("roundSel");
             roundSel.innerHTML = '<option value="ALL">All Rounds</option>';
@@ -72,13 +147,35 @@
             const rFilter = document.getElementById("roundSel").value;
             const tFilter = document.getElementById("teamSel").value;
 
-            const rows = currentMatches.map((m, idx) => ({ m, idx })).filter(({ m }) => {
+            let rows = currentMatches.map((m, idx) => {
+                const w = currentWorms ? currentWorms[idx] : null;
+                const margin = (m[9] !== null && m[12] !== null) ? Math.abs(m[9] - m[12]) : null;
+                return {
+                    m, idx, w,
+                    date: m[1],
+                    round: m[3] || "",
+                    home: meta.teams[m[5]] || "",
+                    away: meta.teams[m[6]] || "",
+                    venue: meta.venues[m[4]] || "",
+                    margin,
+                    lc: w ? w.lc : null,
+                    cb: w ? w.cb : null,
+                };
+            }).filter(({ m }) => {
                 if (rFilter !== "ALL" && m[3] !== rFilter) return false;
                 if (tFilter !== "ALL" && m[5] !== Number(tFilter) && m[6] !== Number(tFilter)) return false;
                 return true;
             });
 
-            document.getElementById("schedBody").innerHTML = rows.map(({ m, idx }) => {
+            rows.sort((a, b) => {
+                const va = a[sortKey], vb = b[sortKey];
+                if (va === null || va === undefined) return 1;
+                if (vb === null || vb === undefined) return -1;
+                const cmp = typeof va === "string" ? va.localeCompare(vb) : (va - vb);
+                return sortDir === "asc" ? cmp : -cmp;
+            });
+
+            document.getElementById("schedBody").innerHTML = rows.map(({ m, idx, margin, lc, cb }) => {
                 const ht = meta.teams[m[5]] || "", at = meta.teams[m[6]] || "";
                 const hs = m[9] !== null ? `${m[7]}.${m[8]} (${m[9]})` : "—";
                 const as = m[12] !== null ? `${m[10]}.${m[11]} (${m[12]})` : "—";
@@ -91,21 +188,165 @@
                     <td>${hWin ? `<b>${hs}</b>` : hs}</td>
                     <td class="left">${aWin ? `<b>${AFL.escapeHtml(at)}</b>` : AFL.escapeHtml(at)}</td>
                     <td>${aWin ? `<b>${as}</b>` : as}</td>
+                    <td>${margin !== null ? margin : "&mdash;"}</td>
+                    <td>${lc !== null ? lc : "&mdash;"}</td>
+                    <td>${cb !== null ? cb : "&mdash;"}</td>
                     <td class="left">${AFL.escapeHtml(meta.venues[m[4]] || "")}</td>
                     <td><button type="button" class="box-btn" data-midx="${idx}">View</button></td>
                 </tr>`;
             }).join("");
 
             document.querySelectorAll(".box-btn").forEach(btn => {
-                btn.addEventListener("click", () => showBoxScore(Number(btn.dataset.midx)));
+                btn.addEventListener("click", () => showMatchDetails(Number(btn.dataset.midx)));
             });
         }
 
-        function showBoxScore(mIdx) {
+        function formatClock(sec) {
+            if (sec === null || sec === undefined) return "";
+            const m = Math.floor(sec / 60), s = sec % 60;
+            return `${m}:${String(s).padStart(2, "0")}`;
+        }
+
+        function renderWormSvg(w, ht, at) {
+            const W = 860, H = 290, padL = 44, padR = 20, padT = 24, padB = 28;
+            const plotW = W - padL - padR, plotH = H - padT - padB;
+            const qSecs = (w.q_secs && w.q_secs.length) ? w.q_secs : [1800, 1800, 1800, 1800];
+            const totalSecs = qSecs.reduce((s, x) => s + (x || 1800), 0);
+
+            const qStarts = [0];
+            for (let i = 0; i < qSecs.length; i++) qStarts.push(qStarts[i] + (qSecs[i] || 1800));
+
+            const evs = w.ev || [];
+            let maxAbs = 12;
+            const pts = [{ t: 0, diff: 0, label: "Start (0–0)" }];
+            for (const e of evs) {
+                const q = (e[0] || 1) - 1;
+                const t = (qStarts[q] || 0) + (e[1] || 0);
+                const diff = (e[5] ?? 0) - (e[6] ?? 0);
+                if (Math.abs(diff) > maxAbs) maxAbs = Math.abs(diff);
+                const typeTxt = e[3] === 1 ? "GOAL" : (e[3] === 3 ? "RUSHED BEHIND" : "BEHIND");
+                const teamTxt = e[2] === 1 ? ht : at;
+                pts.push({
+                    t, diff, isGoal: e[3] === 1, isHome: e[2] === 1,
+                    tip: `Q${e[0]} ${formatClock(e[1])} — ${typeTxt} ${e[7] || ""} (${teamTxt}) | ${ht} ${e[5]} – ${at} ${e[6]} (${diff > 0 ? "+" + diff : diff})`,
+                });
+            }
+            pts.push({ t: totalSecs, diff: pts[pts.length - 1].diff, label: "Full Time" });
+
+            const yMax = Math.ceil((maxAbs + 4) / 6) * 6;
+            const xOf = t => padL + (t / totalSecs) * plotW;
+            const yOf = d => padT + ((yMax - d) / (2 * yMax)) * plotH;
+            const yZero = yOf(0);
+
+            // Quarter shaded bands
+            let bands = "";
+            const qLabels = ["Q1", "Q2", "Q3", "Q4", "OT"];
+            for (let i = 0; i < qSecs.length; i++) {
+                const x1 = xOf(qStarts[i]), x2 = xOf(qStarts[i + 1]);
+                const fill = i % 2 === 0 ? "#f7f7f7" : "#ffffff";
+                bands += `<rect x="${x1}" y="${padT}" width="${x2 - x1}" height="${plotH}" fill="${fill}" />`;
+                bands += `<line x1="${x2}" y1="${padT}" x2="${x2}" y2="${padT + plotH}" stroke="#ccc" stroke-dasharray="3,3" />`;
+                bands += `<text x="${(x1 + x2) / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#555">${qLabels[i] || "Q" + (i + 1)}</text>`;
+            }
+
+            // Y-axis gridlines
+            let yGrid = "";
+            const step = yMax <= 24 ? 6 : (yMax <= 60 ? 12 : 24);
+            for (let v = -yMax; v <= yMax; v += step) {
+                const y = yOf(v);
+                yGrid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${v === 0 ? "#333" : "#e5e5e5"}" stroke-width="${v === 0 ? 1.5 : 1}" />`;
+                yGrid += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#555">${v > 0 ? "+" + v : v}</text>`;
+            }
+
+            // Stepped polyline path
+            let dPath = `M ${xOf(pts[0].t)} ${yOf(pts[0].diff)}`;
+            for (let i = 1; i < pts.length; i++) {
+                const prevY = yOf(pts[i - 1].diff), x = xOf(pts[i].t), y = yOf(pts[i].diff);
+                dPath += ` L ${x} ${prevY} L ${x} ${y}`;
+            }
+
+            // Event dots
+            let dots = "";
+            for (let i = 1; i < pts.length - 1; i++) {
+                const p = pts[i];
+                const color = p.isHome ? "#1a65b8" : "#c93b3b";
+                const r = p.isGoal ? 4 : 2.3;
+                dots += `<circle cx="${xOf(p.t)}" cy="${yOf(p.diff)}" r="${r}" fill="${color}" stroke="#fff" stroke-width="0.8" class="worm-dot" data-tip="${AFL.escapeHtml(p.tip)}" />`;
+            }
+
+            const chartEl = document.getElementById("wormChart");
+            chartEl.innerHTML = `
+                <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+                    ${bands}
+                    ${yGrid}
+                    <text x="${padL + 6}" y="${padT + 13}" font-size="11" font-weight="bold" fill="#1a65b8">&uarr; ${AFL.escapeHtml(ht)} ahead</text>
+                    <text x="${padL + 6}" y="${padT + plotH - 5}" font-size="11" font-weight="bold" fill="#c93b3b">&darr; ${AFL.escapeHtml(at)} ahead</text>
+                    <path d="${dPath}" fill="none" stroke="#222" stroke-width="2" />
+                    ${dots}
+                </svg>
+            `;
+
+            const tt = document.getElementById("wormTooltip");
+            chartEl.querySelectorAll(".worm-dot").forEach(dot => {
+                dot.addEventListener("mouseenter", e => {
+                    tt.textContent = dot.dataset.tip;
+                    tt.style.display = "block";
+                    tt.style.left = `${e.clientX + 12}px`;
+                    tt.style.top = `${e.clientY + 12}px`;
+                });
+                dot.addEventListener("mousemove", e => {
+                    tt.style.left = `${e.clientX + 12}px`;
+                    tt.style.top = `${e.clientY + 12}px`;
+                });
+                dot.addEventListener("mouseleave", () => { tt.style.display = "none"; });
+            });
+        }
+
+        function showMatchDetails(mIdx) {
             const m = currentMatches[mIdx];
+            const w = currentWorms ? currentWorms[mIdx] : null;
             const ht = meta.teams[m[5]] || "", at = meta.teams[m[6]] || "";
+
             document.getElementById("boxTitle").textContent = `${m[3]} (${m[1]}): ${ht} ${m[9] ?? ""} vs ${at} ${m[12] ?? ""} — ${meta.venues[m[4]] || ""}`;
             document.getElementById("boxWrap").style.display = "block";
+
+            const wormPanel = document.getElementById("wormPanel");
+            if (w) {
+                wormPanel.style.display = "block";
+                const weatherStr = w.w ? `${w.w[1] ?? "?"}°C ${w.w[0] || ""}` : "—";
+                document.getElementById("wormMeta").innerHTML = `
+                    <div><b>Weather:</b> ${AFL.escapeHtml(weatherStr)}</div>
+                    <div><b>Lead Changes:</b> ${w.lc ?? 0}</div>
+                    <div><b>Max Leads:</b> ${AFL.escapeHtml(ht)} +${w.mhl} | ${AFL.escapeHtml(at)} +${w.mal}</div>
+                    <div><b>Comeback (Deficit Overcome):</b> ${w.cb ?? 0} pts</div>
+                    <div><b>Rushed Behinds:</b> ${AFL.escapeHtml(ht)} ${w.hc?.[0] ?? 0} | ${AFL.escapeHtml(at)} ${w.ac?.[0] ?? 0}</div>
+                    <div><b>Hit Post (L/R):</b> ${AFL.escapeHtml(ht)} ${(w.hc?.[4] ?? 0) + (w.hc?.[5] ?? 0)} | ${AFL.escapeHtml(at)} ${(w.ac?.[4] ?? 0) + (w.ac?.[5] ?? 0)}</div>
+                `;
+
+                // Quarter-by-quarter cumulative table
+                let hCum = 0, aCum = 0;
+                const qHeaders = w.qh.map((_, i) => `<th>Q${i + 1}</th>`).join("");
+                const qHomeCells = w.qh.map(q => {
+                    hCum += (q[2] || 0);
+                    return `<td>${q[0]}.${q[1]} (${hCum})</td>`;
+                }).join("");
+                const qAwayCells = w.qa.map(q => {
+                    aCum += (q[2] || 0);
+                    return `<td>${q[0]}.${q[1]} (${aCum})</td>`;
+                }).join("");
+                document.getElementById("quarterTable").innerHTML = `
+                    <thead><tr><th class="left">Quarter Progression</th>${qHeaders}<th>Final</th></tr></thead>
+                    <tbody>
+                        <tr><td class="left"><b>${AFL.escapeHtml(ht)}</b></td>${qHomeCells}<td><b>${m[7]}.${m[8]} (${m[9]})</b></td></tr>
+                        <tr><td class="left"><b>${AFL.escapeHtml(at)}</b></td>${qAwayCells}<td><b>${m[10]}.${m[11]} (${m[12]})</b></td></tr>
+                    </tbody>
+                `;
+
+                if (w.ev && w.ev.length > 0) renderWormSvg(w, ht, at);
+                else document.getElementById("wormChart").innerHTML = '<div style="padding:10px; color:#666;">No scoring worm events available for this match.</div>';
+            } else {
+                wormPanel.style.display = "none";
+            }
 
             const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
@@ -143,6 +384,15 @@
             const sEl = document.getElementById("seasonSel");
             [...meta.seasons].reverse().forEach(y => sEl.add(new Option(y, y, y === meta.default_season, y === meta.default_season)));
             meta.teams.forEach((t, i) => document.getElementById("teamSel").add(new Option(t, i)));
+
+            document.querySelectorAll("#schedHead th[data-s]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.s;
+                    if (sortKey === k) sortDir = sortDir === "desc" ? "asc" : "desc";
+                    else { sortKey = k; sortDir = ["margin", "lc", "cb"].includes(k) ? "desc" : "asc"; }
+                    renderMatches();
+                });
+            });
 
             sEl.addEventListener("change", loadSeasonData);
             document.getElementById("roundSel").addEventListener("change", renderMatches);
