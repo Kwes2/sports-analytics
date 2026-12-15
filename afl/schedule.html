@@ -90,7 +90,7 @@
 <body>
     <div id="aflHeader"></div>
     <h1>AFL Match Schedule, Score Worms &amp; Box Scores</h1>
-    <p class="subtitle">Browse match results, sort by Comeback or Lead Changes, and click "View" for customizable Score Worms, 5-second Live Win Probability &amp; Box Scores.</p>
+    <p class="subtitle">Browse match results, sort by Tension, Comeback, or Lead Changes, and click "View" for customizable Score Worms, 5-second Live Win Probability &amp; Box Scores.</p>
 
     <div class="filter-panel">
         <div class="filter-row">
@@ -113,6 +113,7 @@
                     <th data-s="margin">Margin</th>
                     <th data-s="lc">Lead Changes</th>
                     <th data-s="cb">Comeback</th>
+                    <th data-s="gt">Tension</th>
                     <th class="left" data-s="venue">Venue</th>
                     <th>Details</th>
                 </tr>
@@ -327,64 +328,6 @@
             renderMatches();
         }
 
-        function renderMatches() {
-            const rFilter = document.getElementById("roundSel").value;
-            const tFilter = document.getElementById("teamSel").value;
-
-            let rows = currentMatches.map((m, idx) => {
-                const w = currentWorms ? currentWorms[idx] : null;
-                const margin = (m[9] !== null && m[12] !== null) ? Math.abs(m[9] - m[12]) : null;
-                return {
-                    m, idx, w,
-                    date: m[1],
-                    round: m[3] || "",
-                    home: meta.teams[m[5]] || "",
-                    away: meta.teams[m[6]] || "",
-                    venue: meta.venues[m[4]] || "",
-                    margin,
-                    lc: w ? w.lc : null,
-                    cb: w ? w.cb : null,
-                };
-            }).filter(({ m }) => {
-                if (rFilter !== "ALL" && m[3] !== rFilter) return false;
-                if (tFilter !== "ALL" && m[5] !== Number(tFilter) && m[6] !== Number(tFilter)) return false;
-                return true;
-            });
-
-            rows.sort((a, b) => {
-                const va = a[sortKey], vb = b[sortKey];
-                if (va === null || va === undefined) return 1;
-                if (vb === null || vb === undefined) return -1;
-                const cmp = typeof va === "string" ? va.localeCompare(vb) : (va - vb);
-                return sortDir === "asc" ? cmp : -cmp;
-            });
-
-            document.getElementById("schedBody").innerHTML = rows.map(({ m, idx, margin, lc, cb }) => {
-                const ht = meta.teams[m[5]] || "", at = meta.teams[m[6]] || "";
-                const hs = m[9] !== null ? `${m[7]}.${m[8]} (${m[9]})` : "—";
-                const as = m[12] !== null ? `${m[10]}.${m[11]} (${m[12]})` : "—";
-                const hWin = m[9] !== null && m[12] !== null && m[9] > m[12];
-                const aWin = m[9] !== null && m[12] !== null && m[12] > m[9];
-                return `<tr>
-                    <td class="left sticky-col">${m[1]}</td>
-                    <td class="left">${AFL.escapeHtml(m[3])}</td>
-                    <td class="left">${hWin ? `<b>${AFL.escapeHtml(ht)}</b>` : AFL.escapeHtml(ht)}</td>
-                    <td>${hWin ? `<b>${hs}</b>` : hs}</td>
-                    <td class="left">${aWin ? `<b>${AFL.escapeHtml(at)}</b>` : AFL.escapeHtml(at)}</td>
-                    <td>${aWin ? `<b>${as}</b>` : as}</td>
-                    <td>${margin !== null ? margin : "&mdash;"}</td>
-                    <td>${lc !== null ? lc : "&mdash;"}</td>
-                    <td>${cb !== null ? cb : "&mdash;"}</td>
-                    <td class="left">${AFL.escapeHtml(meta.venues[m[4]] || "")}</td>
-                    <td><button type="button" class="box-btn" data-midx="${idx}">View</button></td>
-                </tr>`;
-            }).join("");
-
-            document.querySelectorAll(".box-btn").forEach(btn => {
-                btn.addEventListener("click", () => showMatchDetails(Number(btn.dataset.midx)));
-            });
-        }
-
         function formatClock(sec) {
             if (sec === null || sec === undefined) return "";
             const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
@@ -493,6 +436,96 @@
             return { qSecs, qStarts, totalSecs, maxAbs, wormPts, wpPts, eventDots };
         }
 
+        function computeMatchTension(w, ht, at, seasonYr) {
+            if (!w || !w.ev || w.ev.length === 0) return null;
+            const is2020 = seasonYr === 2020;
+            const expQSec = is2020 ? 1460 : 1830;
+            const expMatchSec = 4 * expQSec;
+            const qSecs = (w.q_secs && w.q_secs.length) ? w.q_secs : [expQSec, expQSec, expQSec, expQSec];
+            const { wpPts, qStarts } = buildContinuousTimeline(w, ht, at, seasonYr);
+
+            let wCloseSum = 0, wSum = 0;
+            for (const pt of wpPts) {
+                let qIdx = 0;
+                for (let q = 0; q < qSecs.length; q++) {
+                    if (pt.t >= qStarts[q]) qIdx = q;
+                }
+                const qt = pt.t - qStarts[qIdx];
+                const estRem = Math.max(expMatchSec - (qIdx * expQSec + Math.min(qt, expQSec)), 1);
+                const weight = 1.0 / Math.sqrt(estRem + 240.0);
+                const closeness = 1.0 - 2.0 * Math.abs(pt.wp - 0.5);
+                wCloseSum += closeness * weight;
+                wSum += weight;
+            }
+            return wSum > 0 ? Math.round((wCloseSum / wSum) * 1000) / 10 : null;
+        }
+
+        function renderMatches() {
+            const rFilter = document.getElementById("roundSel").value;
+            const tFilter = document.getElementById("teamSel").value;
+            const yr = Number(document.getElementById("seasonSel").value);
+
+            let rows = currentMatches.map((m, idx) => {
+                const w = currentWorms ? currentWorms[idx] : null;
+                const ht = meta.teams[m[5]] || "";
+                const at = meta.teams[m[6]] || "";
+                if (w && w._gt === undefined) {
+                    w._gt = computeMatchTension(w, ht, at, yr);
+                }
+                const margin = (m[9] !== null && m[12] !== null) ? Math.abs(m[9] - m[12]) : null;
+                return {
+                    m, idx, w,
+                    date: m[1],
+                    round: m[3] || "",
+                    home: ht,
+                    away: at,
+                    venue: meta.venues[m[4]] || "",
+                    margin,
+                    lc: w ? w.lc : null,
+                    cb: w ? w.cb : null,
+                    gt: w ? w._gt : null,
+                };
+            }).filter(({ m }) => {
+                if (rFilter !== "ALL" && m[3] !== rFilter) return false;
+                if (tFilter !== "ALL" && m[5] !== Number(tFilter) && m[6] !== Number(tFilter)) return false;
+                return true;
+            });
+
+            rows.sort((a, b) => {
+                const va = a[sortKey], vb = b[sortKey];
+                if (va === null || va === undefined) return 1;
+                if (vb === null || vb === undefined) return -1;
+                const cmp = typeof va === "string" ? va.localeCompare(vb) : (va - vb);
+                return sortDir === "asc" ? cmp : -cmp;
+            });
+
+            document.getElementById("schedBody").innerHTML = rows.map(({ m, idx, margin, lc, cb, gt }) => {
+                const ht = meta.teams[m[5]] || "", at = meta.teams[m[6]] || "";
+                const hs = m[9] !== null ? `${m[7]}.${m[8]} (${m[9]})` : "—";
+                const as = m[12] !== null ? `${m[10]}.${m[11]} (${m[12]})` : "—";
+                const hWin = m[9] !== null && m[12] !== null && m[9] > m[12];
+                const aWin = m[9] !== null && m[12] !== null && m[12] > m[9];
+                return `<tr>
+                    <td class="left sticky-col">${m[1]}</td>
+                    <td class="left">${AFL.escapeHtml(m[3])}</td>
+                    <td class="left">${hWin ? `<b>${AFL.escapeHtml(ht)}</b>` : AFL.escapeHtml(ht)}</td>
+                    <td>${hWin ? `<b>${hs}</b>` : hs}</td>
+                    <td class="left">${aWin ? `<b>${AFL.escapeHtml(at)}</b>` : AFL.escapeHtml(at)}</td>
+                    <td>${aWin ? `<b>${as}</b>` : as}</td>
+                    <td>${margin !== null ? margin : "&mdash;"}</td>
+                    <td>${lc !== null ? lc : "&mdash;"}</td>
+                    <td>${cb !== null ? cb : "&mdash;"}</td>
+                    <td>${gt !== null && gt !== undefined ? gt.toFixed(1) : "&mdash;"}</td>
+                    <td class="left">${AFL.escapeHtml(meta.venues[m[4]] || "")}</td>
+                    <td><button type="button" class="box-btn" data-midx="${idx}">View</button></td>
+                </tr>`;
+            }).join("");
+
+            document.querySelectorAll(".box-btn").forEach(btn => {
+                btn.addEventListener("click", () => showMatchDetails(Number(btn.dataset.midx)));
+            });
+        }
+
         function renderCustomCharts() {
             if (activeMatchIdx === null) return;
             const m = currentMatches[activeMatchIdx];
@@ -571,9 +604,7 @@
             const rightAxisTitle = `<text x="${W - 14}" y="${midY}" text-anchor="middle" font-size="11" font-weight="bold" fill="${textColor}" transform="rotate(90, ${W - 14}, ${midY})">Win Probability</text>`;
             const leftWpAxisTitle = `<text x="16" y="${midY}" text-anchor="middle" font-size="11" font-weight="bold" fill="${textColor}" transform="rotate(-90, 16, ${midY})">Win Probability</text>`;
 
-            // ----------------------------------------------------
             // 1. SCORE WORM SVG
-            // ----------------------------------------------------
             let yGridWorm = "";
             const step = yMax <= 24 ? 6 : (yMax <= 60 ? 12 : 24);
             for (let v = -yMax; v <= yMax; v += step) {
@@ -614,9 +645,7 @@
                 </svg>
             `;
 
-            // ----------------------------------------------------
             // 2. LIVE WIN PROBABILITY SVG
-            // ----------------------------------------------------
             let yGridWp = "";
             [0.0, 0.25, 0.75, 1.0].forEach(p => {
                 const y = yOfWp(p);
@@ -655,9 +684,7 @@
                 </svg>
             `;
 
-            // ----------------------------------------------------
             // 3. OVERLAY SVG (Margin Left + Win Prob Right)
-            // ----------------------------------------------------
             let rightLabels = "";
             [0.0, 0.25, 0.50, 0.75, 1.0].forEach(p => {
                 rightLabels += `<text x="${W - padR + 6}" y="${yOfWp(p) + 4}" text-anchor="start" font-size="10" fill="${textColor}">${Math.round(p * 100)}%</text>`;
@@ -716,6 +743,7 @@
             const w = currentWorms ? currentWorms[mIdx] : null;
             const ht = meta.teams[m[5]] || "";
             const at = meta.teams[m[6]] || "";
+            const yr = Number(document.getElementById("seasonSel").value);
 
             document.getElementById("boxTitle").textContent = `${m[3]} (${m[1]}): ${ht} ${m[9] ?? ""} vs ${at} ${m[12] ?? ""} — ${meta.venues[m[4]] || ""}`;
             document.getElementById("boxWrap").style.display = "block";
@@ -726,9 +754,14 @@
 
             const wormPanel = document.getElementById("wormPanel");
             if (w) {
+                if (w._gt === undefined) {
+                    w._gt = computeMatchTension(w, ht, at, yr);
+                }
                 wormPanel.style.display = "block";
                 const weatherStr = w.w ? `${w.w[1] ?? "?"}°C ${w.w[0] || ""}` : "—";
+                const tensionStr = (w._gt !== null && w._gt !== undefined) ? `${w._gt.toFixed(1)} / 100` : "—";
                 document.getElementById("wormMeta").innerHTML = `
+                    <div><b>Game Tension:</b> ${tensionStr}</div>
                     <div><b>Weather:</b> ${AFL.escapeHtml(weatherStr)}</div>
                     <div><b>Lead Changes:</b> ${w.lc ?? 0}</div>
                     <div><b>Max Leads:</b> ${AFL.escapeHtml(ht)} +${w.mhl} | ${AFL.escapeHtml(at)} +${w.mal}</div>
@@ -862,7 +895,7 @@
                 th.addEventListener("click", () => {
                     const k = th.dataset.s;
                     if (sortKey === k) sortDir = sortDir === "desc" ? "asc" : "desc";
-                    else { sortKey = k; sortDir = ["margin", "lc", "cb"].includes(k) ? "desc" : "asc"; }
+                    else { sortKey = k; sortDir = ["margin", "lc", "cb", "gt"].includes(k) ? "desc" : "asc"; }
                     renderMatches();
                 });
             });
