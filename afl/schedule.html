@@ -14,7 +14,7 @@
         }
         .worm-meta-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
             gap: 6px 16px;
             font-size: 12px;
             margin-bottom: 10px;
@@ -90,7 +90,7 @@
 <body>
     <div id="aflHeader"></div>
     <h1>AFL Match Schedule, Score Worms &amp; Box Scores</h1>
-    <p class="subtitle">Browse match results, sort by Tension, Comeback, or Lead Changes, and click "View" for customizable Score Worms, 5-second Live Win Probability &amp; Box Scores.</p>
+    <p class="subtitle">Browse match results, sort by Game Rating, Drama, Tension, Comeback, or Lead Changes, and click "View" for customizable Score Worms &amp; Box Scores.</p>
 
     <div class="filter-panel">
         <div class="filter-row">
@@ -98,6 +98,10 @@
             <div class="filter-group"><label for="roundSel">Round:</label><select id="roundSel"><option value="ALL">All Rounds</option></select></div>
             <div class="filter-group"><label for="teamSel">Team:</label><select id="teamSel"><option value="ALL">All Teams</option></select></div>
         </div>
+    </div>
+
+    <div class="status-bar">
+        <span id="schedStatus">Loading season...</span>
     </div>
 
     <div class="table-wrap" style="max-height: 44vh; margin-bottom: 16px;">
@@ -113,7 +117,9 @@
                     <th data-s="margin">Margin</th>
                     <th data-s="lc">Lead Changes</th>
                     <th data-s="cb">Comeback</th>
-                    <th data-s="gt">Tension</th>
+                    <th data-s="ten">Tension</th>
+                    <th data-s="dra">Drama</th>
+                    <th data-s="gr">Game Rating</th>
                     <th class="left" data-s="venue">Venue</th>
                     <th>Details</th>
                 </tr>
@@ -164,7 +170,7 @@
                         <option value="12">12px</option>
                         <option value="14">14px</option>
                         <option value="16">16px</option>
-                        <option value="18" selected> 18px</option>
+                        <option value="18" selected>18px</option>
                         <option value="20">20px</option>
                     </select>
                 </div>
@@ -269,6 +275,7 @@
 
         let meta, columns, players, currentMatches = [], currentStats = [], currentWorms = null, wpFormula = null;
         let activeMatchIdx = null;
+        let loadSeq = 0;
         let sortKey = "date", sortDir = "asc";
         const BOX_KEYS = ["tog","disp","k","hb","mk","cm","g","b","tk","cl","cp","up","i50","r50","int","mg","pa","ho","af","rat"];
 
@@ -335,22 +342,51 @@
         }
 
         async function loadSeasonData() {
+            const mySeq = ++loadSeq;
             const yr = Number(document.getElementById("seasonSel").value);
-            [currentMatches, currentStats, currentWorms, wpFormula] = await Promise.all([
-                AFL.loadSeasonMatches(yr),
-                AFL.loadSeasonStats(yr),
-                loadSeasonWorms(yr),
-                loadWpFormula(),
-            ]);
-
             const roundSel = document.getElementById("roundSel");
-            roundSel.innerHTML = '<option value="ALL">All Rounds</option>';
-            const seenRounds = [];
-            for (const m of currentMatches) {
-                if (m[3] && !seenRounds.includes(m[3])) seenRounds.push(m[3]);
+            const teamSel = document.getElementById("teamSel");
+            const statusEl = document.getElementById("schedStatus");
+
+            roundSel.disabled = true;
+            teamSel.disabled = true;
+            statusEl.textContent = `Loading ${yr} matches & score worms...`;
+
+            try {
+                const [matches, stats, worms, formula] = await Promise.all([
+                    AFL.loadSeasonMatches(yr),
+                    AFL.loadSeasonStats(yr),
+                    loadSeasonWorms(yr),
+                    loadWpFormula(),
+                ]);
+
+                if (mySeq !== loadSeq) return; // Ignore stale out-of-order response
+
+                currentMatches = matches;
+                currentStats = stats;
+                currentWorms = worms;
+                wpFormula = formula;
+
+                const prevRound = roundSel.value;
+                roundSel.innerHTML = '<option value="ALL">All Rounds</option>';
+                const seenRounds = [];
+                for (const m of currentMatches) {
+                    if (m[3] && !seenRounds.includes(m[3])) seenRounds.push(m[3]);
+                }
+                seenRounds.forEach(r => roundSel.add(new Option(r, r)));
+                if (seenRounds.includes(prevRound)) roundSel.value = prevRound;
+
+                renderMatches();
+            } catch (err) {
+                if (mySeq === loadSeq) {
+                    statusEl.textContent = `Error loading ${yr}: ${err.message}`;
+                }
+            } finally {
+                if (mySeq === loadSeq) {
+                    roundSel.disabled = false;
+                    teamSel.disabled = false;
+                }
             }
-            seenRounds.forEach(r => roundSel.add(new Option(r, r)));
-            renderMatches();
         }
 
         function formatClock(sec) {
@@ -446,6 +482,7 @@
                             `<b>Live Win Prob:</b> ${ht} ${(wpVal * 100).toFixed(1)}% | ${at} ${((1 - wpVal) * 100).toFixed(1)}%`;
                         eventDots.push({
                             t: globalT, diff, wp: wpVal,
+                            pts: scoredHere[4] || 1,
                             isGoal: scoredHere[3] === 1,
                             isHome: scoredHere[2] === 1,
                             tip: tipTxt,
@@ -461,16 +498,23 @@
             return { qSecs, qStarts, totalSecs, maxAbs, wormPts, wpPts, eventDots };
         }
 
-        function computeMatchTension(w, ht, at, seasonYr) {
+        function computeMatchAnalytics(w, m, ht, at, seasonYr) {
             if (!w || !w.ev || w.ev.length === 0) return null;
             const is2020 = seasonYr === 2020;
             const expQSec = is2020 ? 1460 : 1830;
             const expMatchSec = 4 * expQSec;
             const qSecs = (w.q_secs && w.q_secs.length) ? w.q_secs : [expQSec, expQSec, expQSec, expQSec];
-            const { wpPts, qStarts } = buildContinuousTimeline(w, ht, at, seasonYr);
+            const { wpPts, qStarts, eventDots } = buildContinuousTimeline(w, ht, at, seasonYr);
 
+            // 1. Tension (leverage-weighted closeness to 50%)
             let wCloseSum = 0, wSum = 0;
+            let maxHomeWp = wpPts[0]?.wp ?? 0.5;
+            let minHomeWp = wpPts[0]?.wp ?? 0.5;
+
             for (const pt of wpPts) {
+                if (pt.wp > maxHomeWp) maxHomeWp = pt.wp;
+                if (pt.wp < minHomeWp) minHomeWp = pt.wp;
+
                 let qIdx = 0;
                 for (let q = 0; q < qSecs.length; q++) {
                     if (pt.t >= qStarts[q]) qIdx = q;
@@ -482,7 +526,76 @@
                 wCloseSum += closeness * weight;
                 wSum += weight;
             }
-            return wSum > 0 ? Math.round((wCloseSum / wSum) * 1000) / 10 : null;
+            const tension = wSum > 0 ? (wCloseSum / wSum) * 100.0 : 0.0;
+
+            // 2. Drama (closeness-weighted |Delta WP| swings) + Runs + Single-Goal Swings
+            let rawSwing = 0;
+            let prevWp = wpPts[0]?.wp ?? 0.5;
+            let maxSingleHomeWp = 0, maxSingleAwayWp = 0;
+            let maxRunHomePts = 0, maxRunAwayPts = 0;
+            let maxRunHomeWp = 0, maxRunAwayWp = 0;
+
+            let currRunSide = null, currRunPts = 0, currRunStartWp = prevWp;
+
+            const closeRun = endWp => {
+                if (currRunSide === null) return;
+                if (currRunSide) {
+                    if (currRunPts > maxRunHomePts) maxRunHomePts = currRunPts;
+                    const wpGain = endWp - currRunStartWp;
+                    if (wpGain > maxRunHomeWp) maxRunHomeWp = wpGain;
+                } else {
+                    if (currRunPts > maxRunAwayPts) maxRunAwayPts = currRunPts;
+                    const wpGain = currRunStartWp - endWp;
+                    if (wpGain > maxRunAwayWp) maxRunAwayWp = wpGain;
+                }
+            };
+
+            for (const ev of eventDots) {
+                const dWp = ev.wp - prevWp;
+                const midClose = 1.0 - 2.0 * Math.abs(0.5 * (ev.wp + prevWp) - 0.5);
+                rawSwing += Math.abs(dWp) * midClose;
+
+                if (dWp > maxSingleHomeWp) maxSingleHomeWp = dWp;
+                if (-dWp > maxSingleAwayWp) maxSingleAwayWp = -dWp;
+
+                if (currRunSide === ev.isHome) {
+                    currRunPts += ev.pts;
+                } else {
+                    closeRun(prevWp);
+                    currRunSide = ev.isHome;
+                    currRunPts = ev.pts;
+                    currRunStartWp = prevWp;
+                }
+                prevWp = ev.wp;
+            }
+            closeRun(prevWp);
+
+            // Calibrated scale from 2002-2026 empirical p99 (3.502 * 0.45 = 1.576)
+            const drama = 100.0 * (1.0 - Math.exp(-rawSwing / 1.576));
+            const gameRating = 0.50 * tension + 0.50 * drama;
+
+            const hScore = m[9], aScore = m[12];
+            let winnerLowestWp = null;
+            if (hScore !== null && aScore !== null) {
+                if (hScore > aScore) winnerLowestWp = minHomeWp;
+                else if (aScore > hScore) winnerLowestWp = 1.0 - maxHomeWp;
+                else winnerLowestWp = Math.min(minHomeWp, 1.0 - maxHomeWp);
+            }
+
+            return {
+                tension: Math.round(tension * 10) / 10,
+                drama: Math.round(drama * 10) / 10,
+                gameRating: Math.round(gameRating * 10) / 10,
+                maxHomeWp: Math.round(maxHomeWp * 1000) / 10,
+                maxAwayWp: Math.round((1.0 - minHomeWp) * 1000) / 10,
+                winnerLowestWp: winnerLowestWp !== null ? Math.round(winnerLowestWp * 1000) / 10 : null,
+                maxSingleHomeWp: Math.round(maxSingleHomeWp * 1000) / 10,
+                maxSingleAwayWp: Math.round(maxSingleAwayWp * 1000) / 10,
+                maxRunHomePts,
+                maxRunAwayPts,
+                maxRunHomeWp: Math.round(maxRunHomeWp * 1000) / 10,
+                maxRunAwayWp: Math.round(maxRunAwayWp * 1000) / 10,
+            };
         }
 
         function renderMatches() {
@@ -494,12 +607,13 @@
                 const w = currentWorms ? currentWorms[idx] : null;
                 const ht = meta.teams[m[5]] || "";
                 const at = meta.teams[m[6]] || "";
-                if (w && w._gt === undefined) {
-                    w._gt = computeMatchTension(w, ht, at, yr);
+                if (w && !w._analytics) {
+                    w._analytics = computeMatchAnalytics(w, m, ht, at, yr);
                 }
+                const an = w ? w._analytics : null;
                 const margin = (m[9] !== null && m[12] !== null) ? Math.abs(m[9] - m[12]) : null;
                 return {
-                    m, idx, w,
+                    m, idx, w, an,
                     date: m[1],
                     round: m[3] || "",
                     home: ht,
@@ -508,7 +622,9 @@
                     margin,
                     lc: w ? w.lc : null,
                     cb: w ? w.cb : null,
-                    gt: w ? w._gt : null,
+                    ten: an ? an.tension : null,
+                    dra: an ? an.drama : null,
+                    gr: an ? an.gameRating : null,
                 };
             }).filter(({ m }) => {
                 if (rFilter !== "ALL" && m[3] !== rFilter) return false;
@@ -524,7 +640,7 @@
                 return sortDir === "asc" ? cmp : -cmp;
             });
 
-            document.getElementById("schedBody").innerHTML = rows.map(({ m, idx, margin, lc, cb, gt }) => {
+            document.getElementById("schedBody").innerHTML = rows.map(({ m, idx, margin, lc, cb, ten, dra, gr }) => {
                 const ht = meta.teams[m[5]] || "", at = meta.teams[m[6]] || "";
                 const hs = m[9] !== null ? `${m[7]}.${m[8]} (${m[9]})` : "—";
                 const as = m[12] !== null ? `${m[10]}.${m[11]} (${m[12]})` : "—";
@@ -540,11 +656,15 @@
                     <td>${margin !== null ? margin : "&mdash;"}</td>
                     <td>${lc !== null ? lc : "&mdash;"}</td>
                     <td>${cb !== null ? cb : "&mdash;"}</td>
-                    <td>${gt !== null && gt !== undefined ? gt.toFixed(1) : "&mdash;"}</td>
+                    <td>${ten !== null ? ten.toFixed(1) : "&mdash;"}</td>
+                    <td>${dra !== null ? dra.toFixed(1) : "&mdash;"}</td>
+                    <td><b>${gr !== null ? gr.toFixed(1) : "&mdash;"}</b></td>
                     <td class="left">${AFL.escapeHtml(meta.venues[m[4]] || "")}</td>
                     <td><button type="button" class="box-btn" data-midx="${idx}">View</button></td>
                 </tr>`;
             }).join("");
+
+            document.getElementById("schedStatus").textContent = `Showing ${rows.length} match(es) for ${yr}.`;
 
             document.querySelectorAll(".box-btn").forEach(btn => {
                 btn.addEventListener("click", () => showMatchDetails(Number(btn.dataset.midx)));
@@ -576,7 +696,7 @@
             const shadeWorm = tb.shadeWorm.checked;
             const shadeWp = tb.shadeWp.checked;
             const showDots = tb.showDots.checked;
-            const baseFs = Number(tb.fontSize.value) || 12;
+            const baseFs = Number(tb.fontSize.value) || 18;
             const labelPos = tb.labelPos.value;
 
             const tickFs = Math.max(9, baseFs - 1);
@@ -776,7 +896,7 @@
                     ${leftAxisTitle}
                     ${rightLabels}
                     ${rightAxisTitle}
-                    ${buildTeamLabels("", "", " | Solid: Margin, Dashed: Win Prob%")}
+                    ${buildTeamLabels("", "", "Solid: Margin | Dashed: Win Prob%")}
                     <path d="${dWorm}" fill="none" stroke="${textColor}" stroke-width="2.1" />
                     <path d="${dWp}" fill="none" stroke="${hColor}" stroke-width="2.0" stroke-dasharray="5,3" />
                     ${dotsWorm}
@@ -816,20 +936,23 @@
 
             const wormPanel = document.getElementById("wormPanel");
             if (w) {
-                if (w._gt === undefined) {
-                    w._gt = computeMatchTension(w, ht, at, yr);
+                if (!w._analytics) {
+                    w._analytics = computeMatchAnalytics(w, m, ht, at, yr);
                 }
+                const an = w._analytics;
                 wormPanel.style.display = "block";
                 const weatherStr = w.w ? `${w.w[1] ?? "?"}°C ${w.w[0] || ""}` : "—";
-                const tensionStr = (w._gt !== null && w._gt !== undefined) ? `${w._gt.toFixed(1)} / 100` : "—";
+
                 document.getElementById("wormMeta").innerHTML = `
-                    <div><b>Game Tension:</b> ${tensionStr}</div>
+                    <div><b>Game Rating:</b> ${an ? `${an.gameRating.toFixed(1)} / 100` : "—"} (Tension: ${an ? an.tension.toFixed(1) : "—"} | Drama: ${an ? an.drama.toFixed(1) : "—"})</div>
                     <div><b>Weather:</b> ${AFL.escapeHtml(weatherStr)}</div>
-                    <div><b>Lead Changes:</b> ${w.lc ?? 0}</div>
-                    <div><b>Max Leads:</b> ${AFL.escapeHtml(ht)} +${w.mhl} | ${AFL.escapeHtml(at)} +${w.mal}</div>
-                    <div><b>Comeback (Deficit Overcome):</b> ${w.cb ?? 0} pts</div>
-                    <div><b>Rushed Behinds:</b> ${AFL.escapeHtml(ht)} ${w.hc?.[0] ?? 0} | ${AFL.escapeHtml(at)} ${w.ac?.[0] ?? 0}</div>
-                    <div><b>Hit Post (L/R):</b> ${AFL.escapeHtml(ht)} ${(w.hc?.[4] ?? 0) + (w.hc?.[5] ?? 0)} | ${AFL.escapeHtml(at)} ${(w.ac?.[4] ?? 0) + (w.ac?.[5] ?? 0)}</div>
+                    <div><b>Lead Changes:</b> ${w.lc ?? 0} | <b>Comeback (Deficit Overcome):</b> ${w.cb ?? 0} pts</div>
+                    <div><b>Max Lead (Pts):</b> ${AFL.escapeHtml(ht)} +${w.mhl} | ${AFL.escapeHtml(at)} +${w.mal}</div>
+                    <div><b>Peak Win Prob:</b> ${AFL.escapeHtml(ht)} ${an ? an.maxHomeWp.toFixed(1) : "—"}% | ${AFL.escapeHtml(at)} ${an ? an.maxAwayWp.toFixed(1) : "—"}% (Winner Min WP: ${an && an.winnerLowestWp !== null ? an.winnerLowestWp.toFixed(1) + "%" : "—"})</div>
+                    <div><b>Largest Unanswered Run:</b> ${AFL.escapeHtml(ht)} +${an ? an.maxRunHomePts : 0} pts | ${AFL.escapeHtml(at)} +${an ? an.maxRunAwayPts : 0} pts</div>
+                    <div><b>Largest Run WP Swing:</b> ${AFL.escapeHtml(ht)} +${an ? an.maxRunHomeWp.toFixed(1) : "0.0"}% | ${AFL.escapeHtml(at)} +${an ? an.maxRunAwayWp.toFixed(1) : "0.0"}%</div>
+                    <div><b>Largest Single-Goal WP Swing:</b> ${AFL.escapeHtml(ht)} +${an ? an.maxSingleHomeWp.toFixed(1) : "0.0"}% | ${AFL.escapeHtml(at)} +${an ? an.maxSingleAwayWp.toFixed(1) : "0.0"}%</div>
+                    <div><b>Rushed Behinds:</b> ${AFL.escapeHtml(ht)} ${w.hc?.[0] ?? 0} | ${AFL.escapeHtml(at)} ${w.ac?.[0] ?? 0} | <b>Hit Post (L/R):</b> ${AFL.escapeHtml(ht)} ${(w.hc?.[4] ?? 0) + (w.hc?.[5] ?? 0)} | ${AFL.escapeHtml(at)} ${(w.ac?.[4] ?? 0) + (w.ac?.[5] ?? 0)}</div>
                 `;
 
                 let hCum = 0, aCum = 0;
@@ -967,7 +1090,7 @@
                 th.addEventListener("click", () => {
                     const k = th.dataset.s;
                     if (sortKey === k) sortDir = sortDir === "desc" ? "asc" : "desc";
-                    else { sortKey = k; sortDir = ["margin", "lc", "cb", "gt"].includes(k) ? "desc" : "asc"; }
+                    else { sortKey = k; sortDir = ["margin", "lc", "cb", "ten", "dra", "gr"].includes(k) ? "desc" : "asc"; }
                     renderMatches();
                 });
             });
