@@ -1,14 +1,24 @@
-# .gitignore
+cat << 'EOF' > .gitignore
+# Environments & Python
 .venv/
 __pycache__/
 *.pyc
 .env
+
+# Personal / Temp / Backup
 Notes/
 Test/
+BACKUP/
 nba/debug/
 nba/impact_lab/
 
-
-afl/data/raw/"afl/data/raw/" 
-"afl/data/raw/" 
-afl/data/raw/ 
+# Generated Databases & Data Files (kept locally on server HDD)
+*.db
+*.sqlite
+*.parquet
+nba/data/
+afl/data/
+nfl/data/
+f1/data/
+nhl/*.json
+EOF
