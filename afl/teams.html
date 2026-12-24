@@ -3,18 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AFL Clubs & Ladder | Sports Reference Hub</title>
-    <link rel="stylesheet" href="./styles.css?v=5">
+    <title>AFL Teams &amp; Ladder | AFL Reference</title>
+    <link rel="stylesheet" href="./styles.css?v=7">
 </head>
 <body>
     <div id="aflHeader"></div>
-    <h1>AFL Clubs, Ladder &amp; Team Averages</h1>
-    <p class="subtitle">Season ladder standings and per-game club statistical averages.</p>
+    <h1>AFL Teams, Ladder, Accuracy &amp; Passing</h1>
+    <p class="subtitle">Season ladder standings, per-game club averages, score-chart accuracy, and directional teammate passing links.</p>
 
     <div class="filter-panel">
         <div class="filter-row">
             <div class="filter-group"><label for="seasonSel">Season:</label><select id="seasonSel"></select></div>
-            <div class="filter-group">
+            <div class="filter-group" id="stageGroup">
                 <label for="stageSel">Stage:</label>
                 <select id="stageSel">
                     <option value="ha">Home &amp; Away (Ladder)</option>
@@ -22,72 +22,445 @@
                     <option value="finals">Finals Only</option>
                 </select>
             </div>
+            <!-- Passing-only filters -->
+            <div class="filter-group pass-only" style="display:none;">
+                <label for="passTeamSel">Club:</label>
+                <select id="passTeamSel"><option value="ALL">All Clubs</option></select>
+            </div>
+            <div class="filter-group pass-only" style="display:none;">
+                <label for="passMinSel">Min Passes:</label>
+                <input type="number" id="passMinSel" value="15" min="2" max="200" style="width:52px;">
+            </div>
+            <div class="filter-group pass-only" style="display:none;">
+                <label for="passKindSel">Style:</label>
+                <select id="passKindSel">
+                    <option value="all">All Styles</option>
+                    <option value="kick">Kick-Heavy (&ge;60% K)</option>
+                    <option value="hb">Handball-Heavy (&ge;60% HB)</option>
+                </select>
+            </div>
+            <div class="filter-group pass-only" style="display:none;">
+                <label for="passSearch">Player:</label>
+                <input type="text" id="passSearch" class="quick-search-input" placeholder="Filter player...">
+            </div>
+            <button type="button" id="exportBtn" style="margin-left:auto;">Export CSV</button>
         </div>
     </div>
 
-    <h2>Club Standings</h2>
-    <div class="table-wrap" style="max-height: 45vh; margin-bottom: 18px;">
+    <div class="page-tabs">
+        <button type="button" class="page-tab active" id="tabLadder">Ladder</button>
+        <button type="button" class="page-tab" id="tabStats">Team Stat Averages</button>
+        <button type="button" class="page-tab" id="tabAccuracy">Accuracy &amp; Score Charts</button>
+        <button type="button" class="page-tab" id="tabPassing">Passing Links</button>
+    </div>
+
+    <div class="status-bar">
+        <span id="statusText">Loading...</span>
+    </div>
+
+    <!-- Tab 1: Ladder -->
+    <div id="sectionLadder" class="table-wrap" style="max-height: 70vh;">
         <table>
-            <thead>
-                <tr class="col-row single-head">
-                    <th class="left sticky-col">Team</th>
-                    <th>Played</th><th>Wins</th><th>Losses</th><th>Draws</th>
-                    <th>Points</th><th>For</th><th>Against</th><th>Percentage %</th>
-                </tr>
-            </thead>
+            <thead id="ladderHead"></thead>
             <tbody id="ladderBody"></tbody>
         </table>
     </div>
 
-    <h2>Team Per-Game Stat Averages</h2>
-    <div class="table-wrap" style="max-height: 50vh;">
+    <!-- Tab 2: Team Stat Averages -->
+    <div id="sectionStats" class="table-wrap" style="max-height: 70vh; display:none;">
         <table>
             <thead id="teamStatsHead"></thead>
             <tbody id="teamStatsBody"></tbody>
         </table>
     </div>
 
-    <script src="./shared.js?v=6"></script>
+    <!-- Tab 3: Accuracy & Score Charts -->
+    <div id="sectionAccuracy" class="table-wrap" style="max-height: 70vh; display:none;">
+        <table>
+            <thead id="accHead"></thead>
+            <tbody id="accBody"></tbody>
+        </table>
+    </div>
+
+    <!-- Tab 4: Passing Links -->
+    <div id="sectionPassing" class="table-wrap" style="max-height: 70vh; display:none;">
+        <table>
+            <thead id="passHead"></thead>
+            <tbody id="passBody"></tbody>
+        </table>
+    </div>
+
+    <script src="./shared.js?v=7"></script>
     <script>
     (function () {
         AFL.renderNav("teams");
         let meta, columns;
+        let activeTab = "ladder";
+        let wormsCache = new Map();
+        let passingCache = new Map();
+
+        let ladderRows = [], statsRows = [], accRows = [], passRows = [];
+        let statsSortKey = "disp", statsSortDir = "desc";
+        let accSortKey = "accPct", accSortDir = "desc";
+        let passSortKey = "total", passSortDir = "desc";
         const TEAM_STAT_KEYS = ["disp","k","hb","cp","up","mk","cm","g","b","i50","r50","mg","cl","ho","tk","pa","int","clg","to","af","rat"];
 
+        const els = {
+            seasonSel: document.getElementById("seasonSel"),
+            stageGroup: document.getElementById("stageGroup"),
+            stageSel: document.getElementById("stageSel"),
+            passTeamSel: document.getElementById("passTeamSel"),
+            passMinSel: document.getElementById("passMinSel"),
+            passKindSel: document.getElementById("passKindSel"),
+            passSearch: document.getElementById("passSearch"),
+            statusText: document.getElementById("statusText"),
+            tabLadder: document.getElementById("tabLadder"),
+            tabStats: document.getElementById("tabStats"),
+            tabAccuracy: document.getElementById("tabAccuracy"),
+            tabPassing: document.getElementById("tabPassing"),
+            sectionLadder: document.getElementById("sectionLadder"),
+            sectionStats: document.getElementById("sectionStats"),
+            sectionAccuracy: document.getElementById("sectionAccuracy"),
+            sectionPassing: document.getElementById("sectionPassing"),
+            ladderHead: document.getElementById("ladderHead"),
+            ladderBody: document.getElementById("ladderBody"),
+            teamStatsHead: document.getElementById("teamStatsHead"),
+            teamStatsBody: document.getElementById("teamStatsBody"),
+            accHead: document.getElementById("accHead"),
+            accBody: document.getElementById("accBody"),
+            passHead: document.getElementById("passHead"),
+            passBody: document.getElementById("passBody"),
+            exportBtn: document.getElementById("exportBtn"),
+        };
+
+        async function loadSeasonWorms(yr) {
+            if (wormsCache.has(yr)) return wormsCache.get(yr);
+            try {
+                const comp = AFL.getComp();
+                const base = comp === "aflw" ? "./data/web_aflw" : "./data/web";
+                const tag = meta.built_at ? `?v=${encodeURIComponent(meta.built_at)}` : "";
+                const res = await fetch(`${base}/worms_${yr}.json${tag}`);
+                if (!res.ok) return null;
+                const d = await res.json();
+                wormsCache.set(yr, d);
+                return d;
+            } catch {
+                return null;
+            }
+        }
+
+        async function loadSeasonPassing(yr) {
+            if (AFL.getComp() === "aflw") return null;
+            if (passingCache.has(yr)) return passingCache.get(yr);
+            try {
+                const res = await fetch(`./data/web/passing_${yr}.json`, { cache: "no-store" });
+                if (!res.ok) {
+                    passingCache.set(yr, null);
+                    return null;
+                }
+                const d = await res.json();
+                passingCache.set(yr, d);
+                return d;
+            } catch {
+                passingCache.set(yr, null);
+                return null;
+            }
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+            const isPass = tab === "passing";
+            els.tabLadder.classList.toggle("active", tab === "ladder");
+            els.tabStats.classList.toggle("active", tab === "stats");
+            els.tabAccuracy.classList.toggle("active", tab === "accuracy");
+            els.tabPassing.classList.toggle("active", isPass);
+            els.sectionLadder.style.display = tab === "ladder" ? "block" : "none";
+            els.sectionStats.style.display = tab === "stats" ? "block" : "none";
+            els.sectionAccuracy.style.display = tab === "accuracy" ? "block" : "none";
+            els.sectionPassing.style.display = isPass ? "block" : "none";
+            els.stageGroup.style.display = isPass ? "none" : "flex";
+            document.querySelectorAll(".pass-only").forEach(el => {
+                el.style.display = isPass ? "flex" : "none";
+            });
+            if (isPass) renderPassing();
+            else updateStatus();
+        }
+
+        function updateStatus() {
+            const yr = els.seasonSel.value;
+            const stText = els.stageSel.options[els.stageSel.selectedIndex].text;
+            if (activeTab === "ladder") els.statusText.textContent = `${yr} Ladder — ${stText} (${ladderRows.length} clubs).`;
+            else if (activeTab === "stats") els.statusText.textContent = `${yr} Team Per-Game Averages — ${stText}. Click headers to sort.`;
+            else if (activeTab === "accuracy") els.statusText.textContent = `${yr} Score-Chart Accuracy & Minutes in Front — ${stText} (from match worms).`;
+        }
+
+        async function renderPassing() {
+            const yr = Number(els.seasonSel.value);
+            if (AFL.getComp() === "aflw") {
+                els.passBody.innerHTML = '<tr><td colspan="9" class="left" style="color:#777;">Passing networks are currently compiled for AFLM only (2017–2026).</td></tr>';
+                els.statusText.textContent = "Switch League to AFLM to view passing links.";
+                return;
+            }
+            els.statusText.textContent = `Loading ${yr} passing network...`;
+            const d = await loadSeasonPassing(yr);
+            if (!d) {
+                els.passHead.innerHTML = "";
+                els.passBody.innerHTML = `<tr><td colspan="9" class="left" style="color:#777;">No passing network data available for ${yr} (available 2017–2026).</td></tr>`;
+                els.statusText.textContent = `No passing data for ${yr}.`;
+                passRows = [];
+                return;
+            }
+
+            // Populate club filter
+            const prevTeam = els.passTeamSel.value;
+            const teamsSet = new Set((d.edges || []).map(e => e[2]).filter(Boolean));
+            els.passTeamSel.innerHTML = '<option value="ALL">All Clubs</option>';
+            [...teamsSet].sort().forEach(t => els.passTeamSel.add(new Option(t, t)));
+            if (prevTeam && teamsSet.has(prevTeam)) els.passTeamSel.value = prevTeam;
+
+            const teamF = els.passTeamSel.value;
+            const minP = Math.max(2, Number(els.passMinSel.value) || 2);
+            const kindF = els.passKindSel.value;
+            const search = els.passSearch.value.trim().toLowerCase();
+
+            passRows = [];
+            for (const e of (d.edges || [])) {
+                const [aKey, bKey, team, total, kick, hb, sc, gl] = e;
+                if (total < minP) continue;
+                if (teamF !== "ALL" && team !== teamF) continue;
+                const pa = d.players[aKey] || { pid: "", name: aKey };
+                const pb = d.players[bKey] || { pid: "", name: bKey };
+                if (search && !pa.name.toLowerCase().includes(search) && !pb.name.toLowerCase().includes(search)) continue;
+                const kickPct = total > 0 ? (kick / total) * 100 : 0;
+                if (kindF === "kick" && kickPct < 60) continue;
+                if (kindF === "hb" && (100 - kickPct) < 60) continue;
+
+                passRows.push({
+                    fromPid: pa.pid, fromName: pa.name,
+                    toPid: pb.pid, toName: pb.name,
+                    team, total, kick, hb, kickPct,
+                    scPct: total > 0 ? (sc / total) * 100 : 0,
+                    glPct: total > 0 ? (gl / total) * 100 : 0,
+                });
+            }
+
+            const cols = [
+                { key: "fromName", label: "Passer (From)", left: true, type: "str" },
+                { key: "toName", label: "Receiver (To)", left: true, type: "str" },
+                { key: "team", label: "Club", left: true, type: "str" },
+                { key: "total", label: "Total", dec: 0, div: true },
+                { key: "kick", label: "Kicks", dec: 0 },
+                { key: "hb", label: "Handballs", dec: 0 },
+                { key: "kickPct", label: "Kick %", dec: 1 },
+                { key: "scPct", label: "Score Chain %", dec: 1, div: true },
+                { key: "glPct", label: "Goal Chain %", dec: 1 },
+            ];
+
+            els.passHead.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const isSort = c.key === passSortKey;
+                const arrow = isSort ? (passSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                const cls = [c.left ? "left" : "", c.div ? "section-divider" : "", isSort ? "sorted" : ""].filter(Boolean).join(" ");
+                return `<th class="${cls}" data-k="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+
+            els.passHead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    const def = cols.find(c => c.key === k);
+                    if (passSortKey === k) passSortDir = passSortDir === "desc" ? "asc" : "desc";
+                    else { passSortKey = k; passSortDir = def.type === "str" ? "asc" : "desc"; }
+                    renderPassing();
+                });
+            });
+
+            const sDef = cols.find(c => c.key === passSortKey) || cols[3];
+            passRows.sort((a, b) => {
+                const va = a[passSortKey], vb = b[passSortKey];
+                const cmp = sDef.type === "str" ? String(va).localeCompare(String(vb)) : (va - vb);
+                return passSortDir === "asc" ? cmp : -cmp;
+            });
+
+            const pLink = (pid, nm) => pid
+                ? `<a href="./player.html?id=${encodeURIComponent(pid)}">${AFL.escapeHtml(nm)}</a>`
+                : AFL.escapeHtml(nm);
+
+            const shown = passRows.slice(0, 500);
+            els.passBody.innerHTML = shown.map(r => `<tr>
+                <td class="left player-cell">${pLink(r.fromPid, r.fromName)}</td>
+                <td class="left player-cell">${pLink(r.toPid, r.toName)}</td>
+                <td class="left">${AFL.escapeHtml(r.team)}</td>
+                <td class="section-divider"><b>${r.total}</b></td>
+                <td>${r.kick}</td>
+                <td>${r.hb}</td>
+                <td>${r.kickPct.toFixed(1)}%</td>
+                <td class="section-divider"><b>${r.scPct.toFixed(1)}%</b></td>
+                <td>${r.glPct.toFixed(1)}%</td>
+            </tr>`).join("") || `<tr><td colspan="9" class="left" style="color:#777;">No passing pairs matched your filters.</td></tr>`;
+
+            els.statusText.textContent = `${yr} Passing Links: showing ${shown.length} of ${passRows.length.toLocaleString()} directional pairs (min ${minP} passes).`;
+        }
+
+        function renderStatsTable(colDefs) {
+            els.teamStatsHead.innerHTML = `<tr class="col-row single-head">
+                <th class="left sticky-col" data-k="name">Club</th>
+                <th data-k="gp">Games</th>
+                ${colDefs.map(c => {
+                    const isSort = c.key === statsSortKey;
+                    const arrow = isSort ? (statsSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                    return `<th data-key="${c.key}" data-k="${c.key}" class="${isSort ? "sorted" : ""}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+                }).join("")}
+            </tr>`;
+            AFL.bindTooltipEvents(els.teamStatsHead, new Map(columns.map(c => [c.key, c])));
+
+            els.teamStatsHead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    if (statsSortKey === k) statsSortDir = statsSortDir === "desc" ? "asc" : "desc";
+                    else { statsSortKey = k; statsSortDir = k === "name" ? "asc" : "desc"; }
+                    renderStatsTable(colDefs);
+                });
+            });
+
+            const sorted = [...statsRows].sort((a, b) => {
+                const va = a[statsSortKey], vb = b[statsSortKey];
+                const cmp = statsSortKey === "name" ? String(va).localeCompare(String(vb)) : (va - vb);
+                return statsSortDir === "asc" ? cmp : -cmp;
+            });
+
+            els.teamStatsBody.innerHTML = sorted.map(r => `<tr>
+                <td class="left sticky-col"><b>${AFL.escapeHtml(r.name)}</b></td>
+                <td>${r.gp}</td>
+                ${colDefs.map(c => `<td>${r[c.key].toFixed(c.decimals)}</td>`).join("")}
+            </tr>`).join("");
+        }
+
+        function renderAccuracyTable() {
+            const cols = [
+                { key: "name", label: "Club", left: true, sticky: true, type: "str" },
+                { key: "gp", label: "GP", dec: 0 },
+                { key: "g", label: "Goals", dec: 0, div: true },
+                { key: "b", label: "Behinds", dec: 0 },
+                { key: "accPct", label: "Goal Acc %", dec: 1 },
+                { key: "rushed", label: "Rushed B", dec: 0, div: true },
+                { key: "touched", label: "Touched B", dec: 0 },
+                { key: "leftB", label: "Left B", dec: 0, div: true },
+                { key: "rightB", label: "Right B", dec: 0 },
+                { key: "lrBias", label: "L-R Bias", dec: 0 },
+                { key: "leftP", label: "Left Post", dec: 0, div: true },
+                { key: "rightP", label: "Right Post", dec: 0 },
+                { key: "totP", label: "Total Posts", dec: 0 },
+                { key: "mifAvg", label: "Avg Min Ahead", dec: 1, div: true },
+                { key: "mifTot", label: "Total Min Ahead", dec: 0 },
+            ];
+
+            els.accHead.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const isSort = c.key === accSortKey;
+                const arrow = isSort ? (accSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                const cls = [c.left ? "left" : "", c.sticky ? "sticky-col" : "", c.div ? "section-divider" : "", isSort ? "sorted" : ""].filter(Boolean).join(" ");
+                return `<th class="${cls}" data-k="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+
+            els.accHead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    if (accSortKey === k) accSortDir = accSortDir === "desc" ? "asc" : "desc";
+                    else { accSortKey = k; accSortDir = k === "name" ? "asc" : "desc"; }
+                    renderAccuracyTable();
+                });
+            });
+
+            const sorted = [...accRows].sort((a, b) => {
+                const va = a[accSortKey], vb = b[accSortKey];
+                const cmp = accSortKey === "name" ? String(va).localeCompare(String(vb)) : (va - vb);
+                return accSortDir === "asc" ? cmp : -cmp;
+            });
+
+            els.accBody.innerHTML = sorted.map(r => `<tr>${cols.map(c => {
+                const v = r[c.key];
+                const cls = [c.left ? "left" : "", c.sticky ? "sticky-col" : "", c.div ? "section-divider" : ""].filter(Boolean).join(" ");
+                if (c.type === "str") return `<td class="${cls}"><b>${AFL.escapeHtml(v)}</b></td>`;
+                if (c.key === "accPct") return `<td class="${cls}"><b>${v.toFixed(1)}%</b></td>`;
+                if (c.key === "lrBias") return `<td class="${cls}">${v > 0 ? "+" + v : v}</td>`;
+                return `<td class="${cls}">${Number(v).toFixed(c.dec)}</td>`;
+            }).join("")}</tr>`).join("");
+        }
+
         async function refresh() {
-            const yr = Number(document.getElementById("seasonSel").value);
-            const stage = document.getElementById("stageSel").value;
-            const [matches, stats] = await Promise.all([AFL.loadSeasonMatches(yr), AFL.loadSeasonStats(yr)]);
+            const yr = Number(els.seasonSel.value);
+            const stage = els.stageSel.value;
+            const [matches, stats, worms] = await Promise.all([
+                AFL.loadSeasonMatches(yr),
+                AFL.loadSeasonStats(yr),
+                loadSeasonWorms(yr),
+            ]);
 
             const ladder = new Map();
+            const acc = new Map();
             const ensureTeam = tIdx => {
                 if (!ladder.has(tIdx)) ladder.set(tIdx, { tIdx, p: 0, w: 0, l: 0, d: 0, pts: 0, pf: 0, pa: 0 });
                 return ladder.get(tIdx);
             };
+            const ensureAcc = tIdx => {
+                if (!acc.has(tIdx)) acc.set(tIdx, { tIdx, gp: 0, g: 0, b: 0, rushed: 0, touched: 0, leftB: 0, rightB: 0, leftP: 0, rightP: 0, mif: 0 });
+                return acc.get(tIdx);
+            };
 
-            for (const m of matches) {
-                if (stage === "ha" && m[13] !== 0) continue;
-                if (stage === "finals" && m[13] !== 1) continue;
+            matches.forEach((m, idx) => {
+                if (stage === "ha" && m[13] !== 0) return;
+                if (stage === "finals" && m[13] !== 1) return;
                 const ht = m[5], at = m[6], hs = m[9], as = m[12];
-                if (hs === null || as === null || ht < 0 || at < 0) continue;
+                if (hs === null || as === null || ht < 0 || at < 0) return;
+
                 const h = ensureTeam(ht), a = ensureTeam(at);
                 h.p++; a.p++; h.pf += hs; h.pa += as; a.pf += as; a.pa += hs;
                 if (hs > as) { h.w++; h.pts += 4; a.l++; }
                 else if (as > hs) { a.w++; a.pts += 4; h.l++; }
                 else { h.d++; a.d++; h.pts += 2; a.pts += 2; }
-            }
 
-            const ladderRows = [...ladder.values()].map(x => ({
+                const ah = ensureAcc(ht), aa = ensureAcc(at);
+                ah.gp++; aa.gp++;
+                ah.g += (m[7] || 0); ah.b += (m[8] || 0);
+                aa.g += (m[10] || 0); aa.b += (m[11] || 0);
+
+                const w = worms ? worms[idx] : null;
+                if (w) {
+                    const hc = w.hc || [], ac = w.ac || [];
+                    ah.rushed += (hc[0] || 0); aa.rushed += (ac[0] || 0);
+                    ah.touched += (hc[1] || 0); aa.touched += (ac[1] || 0);
+                    ah.leftB += (hc[2] || 0); aa.leftB += (ac[2] || 0);
+                    ah.rightB += (hc[3] || 0); aa.rightB += (ac[3] || 0);
+                    ah.leftP += (hc[4] || 0); aa.leftP += (ac[4] || 0);
+                    ah.rightP += (hc[5] || 0); aa.rightP += (ac[5] || 0);
+                    ah.mif += (hc[6] || 0); aa.mif += (ac[6] || 0);
+                }
+            });
+
+            ladderRows = [...ladder.values()].map(x => ({
                 ...x,
                 name: meta.teams[x.tIdx],
                 pct: x.pa > 0 ? (x.pf / x.pa) * 100 : 0,
             })).sort((a, b) => (b.pts - a.pts) || (b.pct - a.pct));
 
-            document.getElementById("ladderBody").innerHTML = ladderRows.map((x, idx) => `<tr>
+            els.ladderHead.innerHTML = `<tr class="col-row single-head">
+                <th class="left sticky-col">Club</th><th>Played</th><th>Wins</th><th>Losses</th><th>Draws</th>
+                <th>Points</th><th>For</th><th>Against</th><th>Percentage %</th>
+            </tr>`;
+            els.ladderBody.innerHTML = ladderRows.map((x, idx) => `<tr>
                 <td class="left sticky-col"><b>${idx + 1}.</b> ${AFL.escapeHtml(x.name)}</td>
                 <td>${x.p}</td><td>${x.w}</td><td>${x.l}</td><td>${x.d}</td>
                 <td><b>${x.pts}</b></td><td>${x.pf}</td><td>${x.pa}</td><td>${x.pct.toFixed(1)}%</td>
             </tr>`).join("");
+
+            accRows = [...acc.values()].map(x => ({
+                ...x,
+                name: meta.teams[x.tIdx],
+                accPct: (x.g + x.b) > 0 ? (x.g / (x.g + x.b)) * 100 : 0,
+                lrBias: x.leftB - x.rightB,
+                totP: x.leftP + x.rightP,
+                mifAvg: x.gp > 0 ? x.mif / x.gp : 0,
+                mifTot: x.mif,
+            }));
+            renderAccuracyTable();
 
             const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
             const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
@@ -116,27 +489,50 @@
             }
 
             const colDefs = TEAM_STAT_KEYS.map(k => columns.find(c => c.key === k)).filter(Boolean);
-            document.getElementById("teamStatsHead").innerHTML = `<tr class="col-row single-head">
-                <th class="left sticky-col">Team</th><th>Games</th>
-                ${colDefs.map(c => `<th data-key="${c.key}">${AFL.escapeHtml(c.label)}</th>`).join("")}
-            </tr>`;
-            AFL.bindTooltipEvents(document.getElementById("teamStatsHead"), new Map(columns.map(c => [c.key, c])));
+            statsRows = [...teamAgg.values()].map(ta => {
+                const row = { name: meta.teams[ta.tIdx] || "", gp: ta.gp };
+                colDefs.forEach((c, i) => { row[c.key] = ta.sums[i] / ta.gp; });
+                return row;
+            });
+            renderStatsTable(colDefs);
 
-            const teamRows = [...teamAgg.values()].sort((a, b) => (meta.teams[a.tIdx] || "").localeCompare(meta.teams[b.tIdx] || ""));
-            document.getElementById("teamStatsBody").innerHTML = teamRows.map(ta => `<tr>
-                <td class="left sticky-col">${AFL.escapeHtml(meta.teams[ta.tIdx] || "")}</td>
-                <td>${ta.gp}</td>
-                ${colDefs.map((c, i) => `<td>${(ta.sums[i] / ta.gp).toFixed(c.decimals)}</td>`).join("")}
-            </tr>`).join("");
+            if (activeTab === "passing") renderPassing();
+            else updateStatus();
         }
 
         async function boot() {
             const core = await AFL.loadCore();
             meta = core.meta; columns = core.columns;
-            const sEl = document.getElementById("seasonSel");
-            [...meta.seasons].reverse().forEach(y => sEl.add(new Option(y, y, y === meta.default_season, y === meta.default_season)));
-            sEl.addEventListener("change", refresh);
-            document.getElementById("stageSel").addEventListener("change", refresh);
+            [...meta.seasons].reverse().forEach(y => els.seasonSel.add(new Option(y, y, y === meta.default_season, y === meta.default_season)));
+
+            els.tabLadder.addEventListener("click", () => switchTab("ladder"));
+            els.tabStats.addEventListener("click", () => switchTab("stats"));
+            els.tabAccuracy.addEventListener("click", () => switchTab("accuracy"));
+            els.tabPassing.addEventListener("click", () => switchTab("passing"));
+            els.seasonSel.addEventListener("change", refresh);
+            els.stageSel.addEventListener("change", refresh);
+
+            [els.passTeamSel, els.passMinSel, els.passKindSel].forEach(el => el.addEventListener("change", renderPassing));
+            els.passSearch.addEventListener("input", renderPassing);
+
+            els.exportBtn.addEventListener("click", () => {
+                const yr = els.seasonSel.value;
+                if (activeTab === "ladder") {
+                    AFL.downloadCsv(`afl_ladder_${yr}.csv`, ["Rank","Club","P","W","L","D","Pts","For","Against","Pct"],
+                        ladderRows.map((x, i) => [i + 1, x.name, x.p, x.w, x.l, x.d, x.pts, x.pf, x.pa, Number(x.pct.toFixed(1))]));
+                } else if (activeTab === "stats") {
+                    const colDefs = TEAM_STAT_KEYS.map(k => columns.find(c => c.key === k)).filter(Boolean);
+                    AFL.downloadCsv(`afl_team_stats_${yr}.csv`, ["Club","GP",...colDefs.map(c => c.label)],
+                        statsRows.map(r => [r.name, r.gp, ...colDefs.map(c => Number(r[c.key].toFixed(c.decimals)))]));
+                } else if (activeTab === "accuracy") {
+                    AFL.downloadCsv(`afl_team_accuracy_${yr}.csv`, ["Club","GP","Goals","Behinds","AccPct","Rushed","Touched","LeftB","RightB","LRBias","LeftP","RightP","TotalP","AvgMinAhead","TotMinAhead"],
+                        accRows.map(r => [r.name, r.gp, r.g, r.b, Number(r.accPct.toFixed(1)), r.rushed, r.touched, r.leftB, r.rightB, r.lrBias, r.leftP, r.rightP, r.totP, Number(r.mifAvg.toFixed(1)), r.mifTot]));
+                } else {
+                    AFL.downloadCsv(`afl_passing_links_${yr}.csv`, ["From","To","Club","Total","Kicks","Handballs","Kick_Pct","Score_Chain_Pct","Goal_Chain_Pct"],
+                        passRows.map(r => [r.fromName, r.toName, r.team, r.total, r.kick, r.hb, Number(r.kickPct.toFixed(1)), Number(r.scPct.toFixed(1)), Number(r.glPct.toFixed(1))]));
+                }
+            });
+
             refresh();
         }
         boot();

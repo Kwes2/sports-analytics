@@ -9,6 +9,26 @@ window.AFL = (function () {
     const matchCache = new Map();
     let cacheTag = "";
 
+    const TEAM_ALIASES = {
+        "GWS Giants": "GWS GIANTS",
+        "Greater Western Sydney": "GWS GIANTS",
+        "Gold Coast Suns": "Gold Coast SUNS",
+        "Gold Coast": "Gold Coast SUNS",
+        "Adelaide": "Adelaide Crows",
+        "Geelong": "Geelong Cats",
+        "Sydney": "Sydney Swans",
+        "West Coast": "West Coast Eagles",
+        "Footscray": "Western Bulldogs",
+        "Kangaroos": "North Melbourne",
+        "South Melbourne": "Sydney Swans",
+        "Brisbane Bears": "Brisbane Lions",
+    };
+
+    function normTeam(name) {
+        const s = String(name || "").trim();
+        return TEAM_ALIASES[s] || s;
+    }
+
     function getComp() { return comp; }
     function compQuery(prefix = "?") { return comp === "aflw" ? `${prefix}comp=aflw` : ""; }
 
@@ -16,17 +36,39 @@ window.AFL = (function () {
         const headerEl = document.getElementById("aflHeader");
         if (!headerEl) return;
         const q = compQuery("?");
-        const tabs = [
-            { id: "players", label: "Players & Splits", href: `./index.html${q}` },
-            { id: "compare", label: "Player Compare", href: `./compare.html${q}` },
-            { id: "splits", label: "Top vs Bottom & Consistency", href: `./splits.html${q}` },
-            { id: "game_finder", label: "Game Finder", href: `./game_finder.html${q}` },
-            { id: "teams", label: "Clubs & Ladder", href: `./teams.html${q}` },
-            { id: "schedule", label: "Schedule & Box Scores", href: `./schedule.html${q}` },
+
+        const ADVANCED_IDS = new Set(["advanced", "compare", "splits", "game_finder", "tactics"]);
+        const isAdvanced = ADVANCED_IDS.has(activeTab);
+
+        const pillars = [
+            { id: "players", label: "Players", href: `./index.html${q}` },
+            { id: "teams", label: "Teams", href: `./teams.html${q}` },
+            { id: "schedule", label: "Matches", href: `./schedule.html${q}` },
+            { id: "lists", label: "Team Lists", href: `./lists.html${q}` },
+            { id: "ratings", label: "Ratings", href: `./ratings.html${q}` },
+            { id: "advanced", label: "Advanced", href: `./compare.html${q}` },
         ];
-        const linksHtml = tabs.map(t =>
-            `<a href="${t.href}" class="${t.id === activeTab ? "active" : ""}">${t.label}</a>`
-        ).join("");
+
+        const advancedTabs = [
+            { id: "compare", label: "Player Compare", href: `./compare.html${q}` },
+            { id: "splits", label: "Splits & Consistency", href: `./splits.html${q}` },
+            { id: "game_finder", label: "Game Finder", href: `./game_finder.html${q}` },
+            { id: "tactics", label: "Strategies & Tactics", href: `./tactics.html${q}` },
+        ];
+
+        const linksHtml = pillars.map(t => {
+            const active = (t.id === activeTab) || (t.id === "advanced" && isAdvanced);
+            return `<a href="${t.href}" class="${active ? "active" : ""}">${t.label}</a>`;
+        }).join("");
+
+        const advBarHtml = isAdvanced ? `
+            <div class="adv-sub-nav">
+                <span class="adv-label">Advanced:</span>
+                ${advancedTabs.map(t =>
+                    `<a href="${t.href}" class="${t.id === activeTab ? "active" : ""}">${t.label}</a>`
+                ).join("")}
+            </div>
+        ` : "";
 
         const selfPath = window.location.pathname.split("/").pop() || "index.html";
         const restParams = new URLSearchParams(window.location.search);
@@ -38,12 +80,8 @@ window.AFL = (function () {
         headerEl.innerHTML = `
             <header>
                 <div class="sport-nav">
-                    <a href="../">Home</a>
-                    <a href="./" class="active">AFL</a>
-                    <a href="../nfl/">NFL</a>
-                    <a href="../nba/">NBA</a>
-                    <a href="../nhl/">NHL</a>
-                    <a href="../f1/">F1</a>
+                    <a href="../" class="home-link">&larr; Home</a>
+                    <span class="module-title">AFL Reference</span>
                 </div>
             </header>
             <div class="sub-nav">
@@ -54,6 +92,7 @@ window.AFL = (function () {
                     <a href="${aflwUrl}" class="${comp === "aflw" ? "active" : ""}">AFLW</a>
                 </div>
             </div>
+            ${advBarHtml}
         `;
     }
 
@@ -122,12 +161,26 @@ window.AFL = (function () {
             op: cs.op,
             b: cs.b,
             better: "higher",
-            tooltip: `Custom stat: ${cs.label}`,
+            tooltip: `Custom formula stat: ${cs.label}`,
+            formulaUsable: true,
         };
     }
 
     function getMergedColumns(baseColumns) {
-        return [...baseColumns, ...getCustomStats().map(customStatToColDef)];
+        const existingKeys = new Set(baseColumns.map(c => c.key));
+        const registryAdditions = [];
+
+        if (window.AFL_STATS && window.AFL_STATS.all) {
+            window.AFL_STATS.all.forEach(s => {
+                if (!existingKeys.has(s.key)) {
+                    registryAdditions.push(s);
+                    existingKeys.add(s.key);
+                }
+            });
+        }
+
+        const customAdditions = getCustomStats().map(customStatToColDef);
+        return [...baseColumns, ...registryAdditions, ...customAdditions];
     }
 
     function evalOp(va, op, vb) {
@@ -143,10 +196,56 @@ window.AFL = (function () {
         const vals = {};
         if (dob !== null) vals.age = calcAge(dob, r[2]);
         for (const c of baseStatCols) {
-            if (c.derived || c.key === "age") continue;
+            if (c.derived || c.custom || c.key === "age") continue;
             const i = idxMap[c.key];
             vals[c.key] = i !== undefined ? r[STAT_OFFSET + i] : null;
         }
+
+        if (r._pass) {
+            const pa = r._pass;
+            vals.pg = pa.pg; vals.pr = pa.pr;
+            vals.pg_sc_pct = pa.pg > 0 ? (pa.pg_sc / pa.pg * 100) : null;
+            vals.pg_gl_pct = pa.pg > 0 ? (pa.pg_gl / pa.pg * 100) : null;
+            vals.pr_sc_pct = pa.pr > 0 ? (pa.pr_sc / pa.pr * 100) : null;
+            vals.pr_gl_pct = pa.pr > 0 ? (pa.pr_gl / pa.pr * 100) : null;
+
+            vals.in_hb_rec = pa.in_hb_rec;
+            vals.in_hb_rec_pct = pa.in_tot > 0 ? (pa.in_hb_rec / pa.in_tot * 100) : null;
+            vals.in_km = pa.in_km;
+            vals.in_km_pct = pa.in_tot > 0 ? (pa.in_km / pa.in_tot * 100) : null;
+            vals.in_kr = pa.in_kr;
+            vals.in_clr = pa.in_clr;
+            vals.in_clr_pct = pa.in_tot > 0 ? (pa.in_clr / pa.in_tot * 100) : null;
+            vals.in_gbg = pa.in_gbg;
+            vals.in_gbg_pct = pa.in_tot > 0 ? (pa.in_gbg / pa.in_tot * 100) : null;
+            vals.in_int = pa.in_int;
+            vals.in_ff = pa.in_ff;
+            vals.in_ki = pa.in_ki;
+
+            vals.out_hb_eff = pa.out_hb_eff;
+            vals.out_hb_ineff = pa.out_hb_ineff;
+            vals.out_hb_to = pa.out_hb_to;
+            vals.out_k_eff = pa.out_k_eff;
+            vals.out_k_ineff = pa.out_k_ineff;
+            vals.out_k_to = pa.out_k_to;
+            const totTo = (pa.out_hb_to + pa.out_k_to);
+            vals.out_to_tot = totTo;
+            vals.out_to_pct = pa.out_tot > 0 ? (totTo / pa.out_tot * 100) : null;
+        }
+
+        if (r._zone) {
+            const za = r._zone;
+            vals.d50 = za.d50; vals.dm = za.dm; vals.am = za.am; vals.a50 = za.a50; vals.sc = za.sc;
+            const totZ = (za.d50 || 0) + (za.dm || 0) + (za.am || 0) + (za.a50 || 0);
+            vals.fpos = totZ > 0 ? ((0 * za.d50 + 1 * za.dm + 2 * za.am + 3 * za.a50) / (3.0 * totZ)) : null;
+        }
+
+        for (const [k, v] of Object.entries(r)) {
+            if (typeof v === "number" && vals[k] === undefined) {
+                vals[k] = v;
+            }
+        }
+
         vals.pts = (vals.g !== null && vals.b !== null) ? vals.g * 6 + vals.b : null;
         vals.fk_diff = (vals.ff !== null && vals.fa !== null) ? vals.ff - vals.fa : null;
         vals.ineff_disp = (vals.disp !== null && vals.ed !== null) ? vals.disp - vals.ed : null;
@@ -292,13 +391,19 @@ window.AFL = (function () {
         }
 
         container.querySelectorAll("th[data-key]").forEach(th => {
-            const colDef = colByKey.get(th.dataset.key);
+            const key = th.dataset.key;
+            let colDef = colByKey && colByKey.get ? colByKey.get(key) : null;
+            if (!colDef && window.AFL_STATS) {
+                colDef = window.AFL_STATS.get(key);
+            }
             if (!colDef) return;
+
             th.addEventListener("mouseenter", e => {
                 let dirHtml = '<div class="tt-dir dir-neutral">Context / Role Dependent</div>';
                 if (colDef.better === "higher") dirHtml = '<div class="tt-dir dir-higher">&#9650; Higher is better</div>';
                 else if (colDef.better === "lower") dirHtml = '<div class="tt-dir dir-lower">&#9660; Lower is better</div>';
-                tooltip.innerHTML = `<div class="tt-title">${escapeHtml(colDef.label)} (${escapeHtml(colDef.category)})</div>${dirHtml}<div>${escapeHtml(colDef.tooltip)}</div>`;
+                const catStr = colDef.category ? ` (${escapeHtml(colDef.category)})` : "";
+                tooltip.innerHTML = `<div class="tt-title">${escapeHtml(colDef.label)}${catStr}</div>${dirHtml}<div>${escapeHtml(colDef.tooltip || "")}</div>`;
                 tooltip.style.display = "block";
                 move(e);
             });
@@ -325,8 +430,31 @@ window.AFL = (function () {
         URL.revokeObjectURL(url);
     }
 
+    function getAllStats() {
+        return window.AFL_STATS ? window.AFL_STATS.all : [];
+    }
+
+    function getFormulaStats() {
+        if (!window.AFL_STATS) return [];
+        const baseFormula = window.AFL_STATS.getFormulaStats();
+        const customFormula = getCustomStats().map(customStatToColDef);
+        return [...baseFormula, ...customFormula];
+    }
+
+    function getFilterableStats() {
+        if (!window.AFL_STATS) return [];
+        const baseFilt = window.AFL_STATS.getFilterableStats();
+        const customFilt = getCustomStats().map(customStatToColDef);
+        return [...baseFilt, ...customFilt];
+    }
+
+    function getPresetKeys(presetName) {
+        return window.AFL_STATS ? window.AFL_STATS.getPresetKeys(presetName) : new Set();
+    }
+
     return {
         STAT_OFFSET,
+        normTeam,
         getComp,
         compQuery,
         renderNav,
@@ -337,6 +465,11 @@ window.AFL = (function () {
         getCustomStats,
         saveCustomStats,
         getMergedColumns,
+        getAllStats,
+        getFormulaStats,
+        getFilterableStats,
+        getPresetKeys,
+        evalOp,
         extractSingleGameValues,
         computeAggStatsMap,
         formatCsvNum,

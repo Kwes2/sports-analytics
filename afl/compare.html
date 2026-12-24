@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AFL Player Comparison | Sports Reference Hub</title>
-    <link rel="stylesheet" href="./styles.css?v=6">
+    <title>AFL Player Comparison | AFL Reference</title>
+    <link rel="stylesheet" href="./styles.css?v=7">
     <style>
         .compare-grid {
             display: grid;
@@ -106,7 +106,6 @@
             line-height: 1.5;
         }
 
-        /* Soft shaded box for winning cell */
         tbody td.winner-val {
             background-color: #dff0e2 !important;
             color: #154724;
@@ -233,14 +232,14 @@
         </table>
     </div>
 
-    <script src="./shared.js?v=6"></script>
+    <script src="./shared.js?v=7"></script>
     <script>
     (function () {
         AFL.renderNav("compare");
 
         let meta = null, baseColumns = [], columns = [], players = [];
-        let playerIndex = []; // [{ idx, pid, name, pos, debut, teamsStr, seasons: [] }]
-        let playerSeasonsMap = new Map(); // pIdx -> { seasons: Set, teams: Set }
+        let playerIndex = [];
+        let playerSeasonsMap = new Map();
         let selectedIdxA = 0, selectedIdxB = 1;
         let lastExportRows = [], lastHeaders = [];
 
@@ -306,7 +305,7 @@
             if (keepVal && seasons.includes(Number(keepVal))) {
                 seasonEl.value = String(keepVal);
             } else if (seasons.length > 0) {
-                seasonEl.value = String(seasons[0]); // Default to player's latest played season
+                seasonEl.value = String(seasons[0]);
             }
         }
 
@@ -371,7 +370,7 @@
 
             listEl.querySelectorAll(".shortlist-item[data-pidx]").forEach(item => {
                 item.addEventListener("mousedown", e => {
-                    e.preventDefault(); // Prevent blur from closing before click registers
+                    e.preventDefault();
                     const pIdx = Number(item.dataset.pidx);
                     listEl.style.display = "none";
                     setSelectedPlayer(side, pIdx, true);
@@ -381,7 +380,6 @@
 
         function bindSearchBox(side, searchEl, listEl) {
             searchEl.addEventListener("focus", () => {
-                // If box currently holds the full selected player's name, show shortlist of all or clear easily
                 const currName = players[side === "A" ? selectedIdxA : selectedIdxB]?.[1] || "";
                 const q = searchEl.value === currName ? "" : searchEl.value;
                 renderShortlist(side, q);
@@ -639,7 +637,7 @@
         }
 
         async function buildBackgroundPlayerSeasonIndex() {
-            els.indexStatus.textContent = "Indexing player seasons (2012–2026)...";
+            els.indexStatus.textContent = `Indexing player seasons (${meta.seasons[0]}–${meta.default_season})...`;
             await Promise.all(meta.seasons.map(async yr => {
                 const rows = await AFL.loadSeasonStats(yr);
                 for (let i = 0; i < rows.length; i++) {
@@ -654,12 +652,10 @@
                 }
             }));
 
-            // Enrich search index with team names
             for (const item of playerIndex) {
                 item.teamsLower = getPlayerTeamsStr(item.idx).toLowerCase();
             }
 
-            // Refresh selected player tags & season dropdowns keeping current selection
             const keepSeasonA = els.seasonA.value;
             const keepSeasonB = els.seasonB.value;
             populateSeasonDropdown(selectedIdxA, els.seasonA, keepSeasonA);

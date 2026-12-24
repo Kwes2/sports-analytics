@@ -1,0 +1,46 @@
+{
+  "formula_type": "logistic_sigmoid",
+  "intercept": 0.1954,
+  "coefficients": {
+    "margin_scaled": 5.738872,
+    "margin": -0.017096,
+    "pts_elo_edge_decayed": 5.112555,
+    "spd_elo_edge_decayed": 1.337223,
+    "ctr_elo_edge_decayed": -1.562149,
+    "frac_remaining": -0.222547,
+    "last_scorer": 0.037947,
+    "momentum_5m": -0.000698,
+    "momentum_10m": 0.003285,
+    "exp_games_diff": 0.005862,
+    "total_pts": -0.000423,
+    "is_2020": 0.008227
+  },
+  "feature_means": {
+    "margin_scaled": 0.101,
+    "margin": 3.9199,
+    "pts_elo_edge_decayed": 0.0389,
+    "spd_elo_edge_decayed": 0.0002,
+    "ctr_elo_edge_decayed": 0.0002,
+    "frac_remaining": 0.4929,
+    "last_scorer": 0.0415,
+    "momentum_5m": 0.309,
+    "momentum_10m": 0.5988,
+    "exp_games_diff": 0.6558,
+    "total_pts": 88.9744,
+    "is_2020": 0.0319
+  },
+  "feature_stds": {
+    "margin_scaled": 0.8525,
+    "margin": 27.6667,
+    "pts_elo_edge_decayed": 0.1166,
+    "spd_elo_edge_decayed": 0.0375,
+    "ctr_elo_edge_decayed": 0.0391,
+    "frac_remaining": 0.2854,
+    "last_scorer": 0.9905,
+    "momentum_5m": 6.4492,
+    "momentum_10m": 9.236,
+    "exp_games_diff": 26.6727,
+    "total_pts": 56.1156,
+    "is_2020": 0.1758
+  }
+}

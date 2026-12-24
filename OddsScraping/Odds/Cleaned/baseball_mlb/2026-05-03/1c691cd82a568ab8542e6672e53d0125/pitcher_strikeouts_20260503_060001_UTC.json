@@ -1,0 +1,82 @@
+{
+    "id": "1c691cd82a568ab8542e6672e53d0125",
+    "sport_key": "baseball_mlb",
+    "sport_title": "MLB",
+    "commence_time": "2026-05-03T17:36:00Z",
+    "home_team": "Washington Nationals",
+    "away_team": "Milwaukee Brewers",
+    "bookmakers": [
+        {
+            "key": "fanduel",
+            "title": "FanDuel",
+            "markets": [
+                {
+                    "key": "pitcher_strikeouts",
+                    "last_update": "2026-05-03T05:59:59Z",
+                    "outcomes": [
+                        {
+                            "name": "Over",
+                            "description": "Zack Littell",
+                            "price": 2.04,
+                            "point": 3.5
+                        },
+                        {
+                            "name": "Under",
+                            "description": "Zack Littell",
+                            "price": 1.72,
+                            "point": 3.5
+                        },
+                        {
+                            "name": "Over",
+                            "description": "Chad Patrick",
+                            "price": 1.71,
+                            "point": 3.5
+                        },
+                        {
+                            "name": "Under",
+                            "description": "Chad Patrick",
+                            "price": 2.06,
+                            "point": 3.5
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "key": "bovada",
+            "title": "Bovada",
+            "markets": [
+                {
+                    "key": "pitcher_strikeouts",
+                    "last_update": "2026-05-03T05:59:53Z",
+                    "outcomes": [
+                        {
+                            "name": "Over",
+                            "description": "Chad Patrick",
+                            "price": 1.74,
+                            "point": 3.5
+                        },
+                        {
+                            "name": "Under",
+                            "description": "Chad Patrick",
+                            "price": 2.05,
+                            "point": 3.5
+                        },
+                        {
+                            "name": "Over",
+                            "description": "Zack Littell",
+                            "price": 2.05,
+                            "point": 3.5
+                        },
+                        {
+                            "name": "Under",
+                            "description": "Zack Littell",
+                            "price": 1.74,
+                            "point": 3.5
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

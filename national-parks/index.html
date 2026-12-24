@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Australian National Parks Explorer</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 12px 20px;
+            background-color: #fcfcfc;
+            color: #222;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden; /* Keeps whole page from scrolling */
+        }
+        header {
+            border-bottom: 2px solid #333;
+            padding-bottom: 8px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        .sport-nav {
+            display: flex;
+            gap: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .sport-nav a {
+            color: #333;
+            text-decoration: none;
+            padding: 4px 8px;
+            border-radius: 4px;
+            background: #eee;
+        }
+        .sport-nav a:hover, .sport-nav a.active {
+            background-color: #333;
+            color: #fff;
+        }
+
+        /* Auth Toolbar */
+        .auth-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            background: #fff;
+            border: 1px solid #ddd;
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin-bottom: 12px;
+            flex-shrink: 0;
+        }
+        select, input[type="password"], input[type="text"] {
+            padding: 6px 8px;
+            font-size: 13px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        button {
+            padding: 6px 12px;
+            font-size: 13px;
+            font-weight: 600;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            background: #2e7d32;
+            color: white;
+        }
+        button:hover { background: #1b5e20; }
+        button.secondary { background: #666; }
+        .status-badge {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 4px;
+            margin-left: auto;
+        }
+        .locked { background: #fce8e6; color: #c5221f; }
+        .unlocked { background: #e6f4ea; color: #137333; }
+
+        /* 2-Column Responsive Layout filling remaining height */
+        .layout-grid {
+            display: grid;
+            grid-template-columns: 1.1fr 1fr;
+            gap: 16px;
+            flex: 1;
+            min-height: 0; /* Critical for inner scrolling */
+        }
+        @media (max-width: 900px) {
+            body { overflow: auto; height: auto; }
+            .layout-grid { grid-template-columns: 1fr; height: auto; }
+            #map-container { min-height: 400px; }
+            .list-panel { height: 600px; }
+        }
+
+        #map-container {
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            height: 100%;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+
+        .list-panel {
+            display: flex;
+            flex-direction: column;
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 12px;
+            height: 100%;
+            min-height: 0; /* Crucial for internal scroll */
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        .list-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .search-box {
+            flex: 1;
+            padding: 6px 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        .table-scroll {
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid #eee;
+            border-radius: 4px;
+            min-height: 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        th, td {
+            padding: 7px 10px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+            font-variant-numeric: tabular-nums;
+        }
+        th { background: #f7f7f7; position: sticky; top: 0; font-weight: 600; z-index: 2; border-bottom: 2px solid #ddd; }
+        tr:hover { background: #f0f7ff; cursor: pointer; }
+        tr.visited-row { background-color: #f1f8f3; }
+        
+        #add-user-panel {
+            display: none;
+            gap: 8px;
+            align-items: center;
+            background: #eef3f8;
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div>
+            <h1 style="font-size: 20px; margin: 0;">Australian National Parks Explorer</h1>
+        </div>
+        <div class="sport-nav">
+            <a href="../">Hub</a>
+            <a href="../nba/">NBA</a>
+            <a href="../afl/">AFL</a>
+            <a href="../nfl/">NFL</a>
+            <a href="../nhl/">NHL</a>
+            <a href="../f1/">F1</a>
+            <a href="../inaturalist/">iNaturalist</a>
+            <a href="./" class="active">Parks</a>
+            <a href="../server/">Server</a>
+        </div>
+    </header>
+
+    <!-- Auth Toolbar -->
+    <div class="auth-bar">
+        <label for="user-select"><strong>User:</strong></label>
+        <select id="user-select" onchange="onUserChange()"></select>
+
+        <input type="password" id="password-input" placeholder="Password to unlock..." onkeyup="if(event.key==='Enter') unlockUser()">
+        <button onclick="unlockUser()">Unlock</button>
+
+        <span id="lock-status" class="status-badge locked">Read-Only (Locked)</span>
+    </div>
+
+    <div id="add-user-panel">
+        <strong>Add User:</strong>
+        <input type="text" id="new-username" placeholder="Username">
+        <input type="password" id="new-password" placeholder="Password">
+        <button onclick="createNewUser()">Create</button>
+        <button class="secondary" onclick="cancelAddUser()">Cancel</button>
+    </div>
+
+    <!-- 2-Column Split -->
+    <div class="layout-grid">
+        <div id="map-container"></div>
+
+        <div class="list-panel">
+            <div class="list-header">
+                <strong id="progress-text" style="font-size: 13px;">Loading...</strong>
+                <select id="state-filter" onchange="filterList()">
+                    <option value="">All States</option>
+                    <option value="NSW">NSW</option>
+                    <option value="VIC">VIC</option>
+                    <option value="QLD">QLD</option>
+                    <option value="WA">WA</option>
+                    <option value="SA">SA</option>
+                    <option value="TAS">TAS</option>
+                    <option value="NT">NT</option>
+                    <option value="ACT">ACT</option>
+                </select>
+                <input type="text" id="search-input" class="search-box" placeholder="Search park name..." oninput="filterList()">
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width: 30px; text-align: center;">✓</th>
+                            <th>Park Name</th>
+                            <th style="width: 50px;">State</th>
+                            <th style="width: 80px;">Area</th>
+                        </tr>
+                    </thead>
+                    <tbody id="parks-table">
+                        <tr><td colspan="4">Loading National Parks...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let appData = { parks: [], users: {} };
+        let currentUser = "";
+        let activePassword = "";
+        let isUnlocked = false;
+        
+        let map;
+        let geojsonLayer;
+        let parkLayersById = {};
+
+        function initMap() {
+            map = L.map('map-container').setView([-27.5, 134.0], 4);
+            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors',
+                maxZoom: 18
+            }).addTo(map);
+        }
+
+        async function loadData() {
+            initMap();
+
+            fetch('parks_shapes.geojson')
+                .then(res => res.json())
+                .then(geoData => {
+                    geojsonLayer = L.geoJSON(geoData, {
+                        style: featureStyle,
+                        onEachFeature: onEachFeature
+                    }).addTo(map);
+                    updateMapColors();
+                });
+
+            const res = await fetch('api/data');
+            appData = await res.json();
+
+            populateUserDropdown();
+            renderTable();
+        }
+
+        function featureStyle(feature) {
+            const visited = isParkVisited(feature.properties.id);
+            return {
+                color: visited ? '#2e7d32' : '#555555',
+                weight: visited ? 1.5 : 0.8,
+                fillColor: visited ? '#4caf50' : '#888888',
+                fillOpacity: visited ? 0.6 : 0.15
+            };
+        }
+
+        function onEachFeature(feature, layer) {
+            parkLayersById[feature.properties.id] = layer;
+            layer.on('click', () => {
+                const parkId = feature.properties.id;
+                const p = appData.parks.find(x => x.id === parkId);
+                const visited = isParkVisited(parkId);
+
+                let popupContent = `<strong>${feature.properties.name}</strong><br>State: ${feature.properties.state}`;
+                if (p && p.area) popupContent += `<br>Area: ${p.area}`;
+                popupContent += `<br>Status: <b>${visited ? 'Visited' : 'Unvisited'}</b>`;
+
+                if (isUnlocked) {
+                    popupContent += `<br><button style="margin-top:6px; padding:3px 8px; font-size:12px;" onclick="togglePark('${parkId}')">${visited ? 'Mark Unvisited' : 'Mark Visited'}</button>`;
+                }
+                layer.bindPopup(popupContent).openPopup();
+            });
+        }
+
+        function isParkVisited(parkId) {
+            return (appData.users[currentUser]?.visited || []).includes(parkId);
+        }
+
+        function updateMapColors() {
+            if (!geojsonLayer) return;
+            geojsonLayer.eachLayer(layer => {
+                const id = layer.feature.properties.id;
+                const visited = isParkVisited(id);
+                layer.setStyle({
+                    color: visited ? '#2e7d32' : '#555555',
+                    weight: visited ? 1.5 : 0.8,
+                    fillColor: visited ? '#4caf50' : '#888888',
+                    fillOpacity: visited ? 0.6 : 0.15
+                });
+            });
+        }
+
+        function populateUserDropdown() {
+            const select = document.getElementById('user-select');
+            select.innerHTML = '';
+            const users = Object.keys(appData.users);
+
+            users.forEach(u => {
+                const opt = document.createElement('option');
+                opt.value = u;
+                opt.innerText = u;
+                select.appendChild(opt);
+            });
+
+            const addOpt = document.createElement('option');
+            addOpt.value = '__ADD_NEW__';
+            addOpt.innerText = '+ Add User...';
+            select.appendChild(addOpt);
+
+            if (users.length > 0) currentUser = users[0];
+            select.value = currentUser;
+        }
+
+        function onUserChange() {
+            const val = document.getElementById('user-select').value;
+            if (val === '__ADD_NEW__') {
+                document.getElementById('add-user-panel').style.display = 'flex';
+                return;
+            }
+            document.getElementById('add-user-panel').style.display = 'none';
+            currentUser = val;
+            isUnlocked = false;
+            activePassword = "";
+            document.getElementById('password-input').value = "";
+            updateLockBadge();
+            renderTable();
+            updateMapColors();
+        }
+
+        function cancelAddUser() {
+            document.getElementById('add-user-panel').style.display = 'none';
+            document.getElementById('user-select').value = currentUser;
+        }
+
+        async function createNewUser() {
+            const u = document.getElementById('new-username').value.trim();
+            const p = document.getElementById('new-password').value.trim();
+            if (!u || !p) return alert("Fill in username and password.");
+
+            const res = await fetch('api/add_user', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user: u, password: p })
+            });
+            if (res.ok) {
+                appData.users[u] = { visited: [] };
+                currentUser = u;
+                activePassword = p;
+                isUnlocked = true;
+                document.getElementById('add-user-panel').style.display = 'none';
+                populateUserDropdown();
+                updateLockBadge();
+                renderTable();
+                updateMapColors();
+            } else {
+                const err = await res.json();
+                alert(err.error || "Failed");
+            }
+        }
+
+        async function unlockUser() {
+            const pw = document.getElementById('password-input').value;
+            const res = await fetch('api/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user: currentUser, password: pw })
+            });
+
+            if (res.ok) {
+                isUnlocked = true;
+                activePassword = pw;
+                updateLockBadge();
+                renderTable();
+            } else {
+                alert("Incorrect password.");
+            }
+        }
+
+        function updateLockBadge() {
+            const badge = document.getElementById('lock-status');
+            if (isUnlocked) {
+                badge.className = 'status-badge unlocked';
+                badge.innerText = `Unlocked (${currentUser})`;
+            } else {
+                badge.className = 'status-badge locked';
+                badge.innerText = 'Read-Only (Locked)';
+            }
+        }
+
+        async function togglePark(parkId) {
+            if (!isUnlocked) return alert("Enter password and unlock to make changes.");
+
+            const res = await fetch('api/toggle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    user: currentUser,
+                    password: activePassword,
+                    park_id: parkId
+                })
+            });
+
+            if (res.ok) {
+                const d = await res.json();
+                appData.users[currentUser].visited = d.visited;
+                renderTable();
+                updateMapColors();
+                map.closePopup();
+            }
+        }
+
+        function zoomToPark(parkId, lat, lng) {
+            if (lat && lng) {
+                map.flyTo([lat, lng], 10, { duration: 1.2 });
+                if (parkLayersById[parkId]) {
+                    parkLayersById[parkId].fire('click');
+                }
+            }
+        }
+
+        function filterList() {
+            renderTable();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('parks-table');
+            const search = document.getElementById('search-input').value.toLowerCase();
+            const state = document.getElementById('state-filter').value;
+            const visitedList = appData.users[currentUser]?.visited || [];
+
+            // State-specific total and visited counts
+            const parksInScope = state 
+                ? appData.parks.filter(p => p.state === state)
+                : appData.parks;
+
+            const visitedInScope = parksInScope.filter(p => visitedList.includes(p.id)).length;
+            const totalInScope = parksInScope.length;
+            const pct = totalInScope > 0 ? ((visitedInScope / totalInScope) * 100).toFixed(1) : "0.0";
+
+            const scopeLabel = state ? `(${state})` : `(Australia)`;
+            document.getElementById('progress-text').innerText = 
+                `${currentUser} ${scopeLabel}: ${visitedInScope} / ${totalInScope} visited (${pct}%)`;
+
+            // Filter for search string and state
+            const filtered = parksInScope.filter(p => p.name.toLowerCase().includes(search));
+
+            tbody.innerHTML = '';
+            filtered.forEach(p => {
+                const checked = visitedList.includes(p.id);
+                const tr = document.createElement('tr');
+                if (checked) tr.className = 'visited-row';
+
+                tr.innerHTML = `
+                    <td style="text-align: center;">
+                        <input type="checkbox" ${checked ? 'checked' : ''} ${isUnlocked ? '' : 'disabled'} 
+                            onclick="event.stopPropagation(); togglePark('${p.id}')">
+                    </td>
+                    <td><strong>${p.name}</strong></td>
+                    <td>${p.state}</td>
+                    <td style="font-size: 11px; color: #666;">${p.area}</td>
+                `;
+                tr.onclick = () => zoomToPark(p.id, p.lat, p.lng);
+                tbody.appendChild(tr);
+            });
+        }
+
+        loadData();
+    </script>
+</body>
+</html>

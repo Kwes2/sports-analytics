@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AFL Ratings, Chain Impact &amp; Elo | AFL Reference</title>
+    <link rel="stylesheet" href="./styles.css?v=7">
+    <style>
+        .rules-container {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin: 6px 0;
+            padding: 8px 10px;
+            background: #eee;
+            border: 1px dashed #bbb;
+        }
+        .rule-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+        }
+        .rule-row select, .rule-row input { font-size: 12px; padding: 2px 4px; }
+        .remove-rule-btn {
+            background: #fbeae5;
+            color: #b00;
+            border: 1px solid #d99;
+            padding: 1px 6px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .remove-rule-btn:hover { background: #f7d5cc; }
+
+        .method-box {
+            border: 1px solid #b5c7db;
+            background: #f4f8fc;
+            padding: 10px 14px;
+            margin-bottom: 12px;
+            font-size: 12px;
+            line-height: 1.55;
+        }
+        .method-box summary {
+            font-size: 13px;
+            font-weight: bold;
+            color: #1f4e79;
+            cursor: pointer;
+        }
+        .method-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+            gap: 12px;
+            margin-top: 10px;
+        }
+        .method-card {
+            background: #fff;
+            border: 1px solid #d0dce8;
+            padding: 10px 12px;
+        }
+        .method-card h4 {
+            margin: 0 0 6px 0;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            color: #1f4e79;
+            border-bottom: 1px solid #e6edf5;
+            padding-bottom: 3px;
+        }
+        .method-card ul {
+            margin: 4px 0 0 0;
+            padding-left: 16px;
+        }
+        .method-card li { margin-bottom: 4px; }
+        .formula-line {
+            background: #f1f3f5;
+            border: 1px solid #d8dee4;
+            padding: 5px 8px;
+            font-family: monospace;
+            font-size: 11px;
+            margin: 6px 0;
+        }
+        .bench-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 6px;
+            font-size: 11px;
+        }
+        .bench-table th, .bench-table td {
+            border: 1px solid #d8dee4;
+            padding: 3px 6px;
+            text-align: left;
+        }
+        .bench-table th { background: #eef3f8; }
+        .winner-row td { background: #e8f5e9; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div id="aflHeader"></div>
+
+    <h1>AFL Ratings, Chain Impact &amp; Elo Models</h1>
+    <p class="subtitle">Player impact ratings (AFL Fantasy, Official Player Ratings &amp; custom Scoring-Chain Impact) alongside 130-year Century Elo and 6 Decomposed Team Elos.</p>
+
+    <div class="page-tabs">
+        <button type="button" class="page-tab active" id="tabPlayer">Player Ratings (Fantasy &amp; Impact)</button>
+        <button type="button" class="page-tab" id="tabChain">Chain Impact (Pts &amp; WPA VORP)</button>
+        <button type="button" class="page-tab" id="tabTeam">Team Elo Ratings (Century &amp; Six Elos)</button>
+    </div>
+
+    <!-- ==================== SUB-TAB 1: PLAYER RATINGS ==================== -->
+    <div id="sectionPlayer">
+        <div class="filter-panel">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label for="pMode">Mode:</label>
+                    <select id="pMode">
+                        <option value="avg">Per-Game Averages</option>
+                        <option value="total">Span Totals</option>
+                        <option value="per100">Per 100% Time on Ground</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="pFromDate">From:</label>
+                    <input type="date" id="pFromDate">
+                </div>
+                <div class="filter-group">
+                    <label for="pToDate">To:</label>
+                    <input type="date" id="pToDate">
+                </div>
+                <div class="filter-group">
+                    <button type="button" class="preset-btn active" data-preset="2026">2026</button>
+                    <button type="button" class="preset-btn" data-preset="2025">2025</button>
+                    <button type="button" class="preset-btn" data-preset="last3">2024–2026</button>
+                    <button type="button" class="preset-btn" data-preset="all">All Seasons</button>
+                </div>
+            </div>
+
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label for="pPos">Position:</label>
+                    <select id="pPos"><option value="ALL">All Positions</option></select>
+                </div>
+                <div class="filter-group">
+                    <label for="pMinGp">Min Games:</label>
+                    <input type="number" id="pMinGp" value="5" min="1" max="400" style="width: 50px;">
+                </div>
+                <div class="filter-group">
+                    <label for="pSearch">Player:</label>
+                    <input type="text" id="pSearch" class="quick-search-input" placeholder="Filter player...">
+                </div>
+                <button type="button" id="pExportBtn" style="margin-left:auto;">Export CSV</button>
+            </div>
+
+            <div class="filter-row" style="margin-top: 4px;">
+                <label style="font-weight: bold;">Stat Filter Rules:</label>
+                <button type="button" id="addRuleBtn">+ Add Stat Rule</button>
+                <button type="button" id="clearRulesBtn">Clear Rules</button>
+            </div>
+            <div id="rulesList" class="rules-container"></div>
+        </div>
+
+        <div class="status-bar">
+            <span id="pStatus">Loading player ratings...</span>
+        </div>
+
+        <div class="table-wrap" style="max-height: 66vh;">
+            <table>
+                <thead id="pHead"></thead>
+                <tbody id="pBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ==================== SUB-TAB 2: CHAIN IMPACT RATINGS ==================== -->
+    <div id="sectionChain" style="display:none;">
+        <!-- Detailed Methodology & Explanation Box -->
+        <details class="method-box" open>
+            <summary>Methodology, Validation &amp; Limitations — How Scoring-Chain Impact Ratings Work</summary>
+            <div class="method-grid">
+                <div class="method-card">
+                    <h4>1. The Core Idea (Zero Arbitrary Weights)</h4>
+                    <p style="margin:0 0 6px 0;">
+                        Most custom player metrics invent arbitrary weights (e.g. "give 35% to the goal kicker, 25% to the clearance winner").
+                        That bakes human bias directly into the leaderboard—forwards always win.
+                    </p>
+                    <p style="margin:0 0 4px 0;">Instead, this metric uses <strong>one single, pure rule</strong> across every scoring chain from 2017–2026:</p>
+                    <div class="formula-line">
+                        Player Chain Share = (Chain Value) &divide; (# Unique Players in Chain)
+                    </div>
+                    <ul>
+                        <li><strong>Chain Points (Leverage-Neutral):</strong> <code>6</code> pts for a Goal, <code>1</code> pt for a Behind, split equally among unique teammates who touched the ball during that unbroken chain.</li>
+                        <li><strong>Chain WPA (Real Win Prob Added):</strong> <code>&Delta;WP = WP(1s after score) &minus; WP(1s before chain)</code> from our logistic Win Probability model, split equally across unique teammates.</li>
+                        <li><strong>Position-VORP (Value Over Replacement Position):</strong> Subtracts the league average for that player's position group so Defenders, Rucks, Mids, and Forwards can be compared directly on one board.</li>
+                    </ul>
+                </div>
+
+                <div class="method-card">
+                    <h4>2. Why This Beat Every Other Model We Tested</h4>
+                    <p style="margin:0 0 4px 0;">We tested 5 approaches on 2025 out-of-sample (<code>n=434</code> players, min 10 GP) against <strong>Official Champion Data Player Ratings</strong> (<code>rat_pg</code>, which <em>does</em> use X/Y field coordinates):</p>
+                    <table class="bench-table">
+                        <thead><tr><th>Model Approach</th><th>Pearson r</th><th>Spearman &rho;</th></tr></thead>
+                        <tbody>
+                            <tr class="winner-row"><td>Equal-Split Chain Points (Pos-VORP)</td><td>+0.743</td><td>+0.734</td></tr>
+                            <tr><td>Touch-Weighted Chain Points (Pos-VORP)</td><td>+0.710</td><td>+0.708</td></tr>
+                            <tr><td>Equal-Split Chain WPA (Pos-VORP)</td><td>+0.666</td><td>+0.654</td></tr>
+                            <tr><td>Chain + Turnover Blame Lookback</td><td>+0.408</td><td>+0.406</td></tr>
+                            <tr><td>2-Min Window Direct Player Ridge</td><td>+0.149</td><td>+0.163</td></tr>
+                            <tr><td>Action-Level Simultaneous Ridge EPV</td><td>&minus;0.137</td><td>+0.008</td></tr>
+                        </tbody>
+                    </table>
+                    <p style="margin:6px 0 0 0; font-size:11px; color:#444;">
+                        <strong>Key takeaway:</strong> Because this feed has no X/Y coordinates, action-level models rewarded forwards simply for standing near goal.
+                        Equal-split chains + subtracting position baselines immediately fixed that bias and jumped to <strong>r = +0.743</strong>!
+                        Blaming a defender for a turnover 35s earlier added noise and dropped correlation in half, so it was intentionally excluded.
+                    </p>
+                </div>
+
+                <div class="method-card">
+                    <h4>3. How to Read Each Column</h4>
+                    <ul>
+                        <li><strong>Pts VORP/G (Best All-Round Metric):</strong> Equal-split scoring-chain points per game <em>above your position's average</em>. Measures pure, leverage-neutral scoring involvement (unaffected by whether your team plays blowouts or thrillers).</li>
+                        <li><strong>WPA VORP/G (Clutch Win Impact):</strong> Equal-split Win Probability Added per game above your position average. Rewards players who contribute in close games and final-quarter swings.</li>
+                        <li><strong>Raw Pts/G &amp; Raw WPA/G:</strong> Unadjusted totals per game before subtracting position baselines. Naturally favours forwards/mids.</li>
+                        <li><strong>Q4 Clutch WPA:</strong> Total Chain WPA earned specifically in Quarter 4 when the margin entering the chain was <code>&le; 18 points</code>.</li>
+                        <li><strong>SC / G:</strong> Average number of scoring chains touched per game.</li>
+                        <li><strong>Official Rat/G &amp; Fantasy/G:</strong> Included side-by-side so you can spot players this chain metric loves (or rates lower) relative to Champion Data and AFL Fantasy.</li>
+                    </ul>
+                </div>
+
+                <div class="method-card">
+                    <h4>4. Known Limitations &amp; Future Notes</h4>
+                    <ul>
+                        <li><strong>Fixed Position Label (Bookmarked!):</strong> Currently each player is benchmarked against a single fixed position string (e.g. <code>MEDIUM_DEFENDER</code>). If a listed defender (like Luke Parker or Cameron Zurhaar in a season) actually plays lots of forward or midfield minutes, they get compared against defenders and look artificially elite! <em>Future upgrade: role-weighted baselines based on actual CBA/stat profile.</em></li>
+                        <li><strong>No X/Y Field Coordinates:</strong> Equal-split treats a routine handball in the back pocket the same as a contested bullet kick inside 50.</li>
+                        <li><strong>Offense-Only Scoring Chains:</strong> Only chains that end in a team score are counted. Pure defensive acts that <em>prevent</em> an opponent score (e.g. spoiling out of bounds for a stoppage) aren't directly credited.</li>
+                        <li><strong>Team Quality Spillover:</strong> Players on high-scoring teams (e.g. Geelong, Brisbane, Bulldogs) naturally appear in more scoring chains than players on bottom-four teams.</li>
+                    </ul>
+                </div>
+            </div>
+        </details>
+
+        <div class="filter-panel">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label for="cFromYear">From Season:</label>
+                    <select id="cFromYear"></select>
+                </div>
+                <div class="filter-group">
+                    <label for="cToYear">To Season:</label>
+                    <select id="cToYear"></select>
+                </div>
+                <div class="filter-group">
+                    <button type="button" class="c-preset-btn active" data-preset="latest">Latest</button>
+                    <button type="button" class="c-preset-btn" data-preset="2025">2025</button>
+                    <button type="button" class="c-preset-btn" data-preset="last3">Last 3 Years</button>
+                    <button type="button" class="c-preset-btn" data-preset="all">All (2017–2026)</button>
+                </div>
+                <button type="button" id="cExportBtn" style="margin-left:auto;">Export CSV</button>
+            </div>
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label for="cPos">Position:</label>
+                    <select id="cPos"><option value="ALL">All Positions</option></select>
+                </div>
+                <div class="filter-group">
+                    <label for="cTeam">Club:</label>
+                    <select id="cTeam"><option value="ALL">All Clubs</option></select>
+                </div>
+                <div class="filter-group">
+                    <label for="cMinGp">Min Games:</label>
+                    <input type="number" id="cMinGp" value="10" min="1" max="300" style="width: 55px;">
+                </div>
+                <div class="filter-group">
+                    <label for="cSearch">Player:</label>
+                    <input type="text" id="cSearch" class="quick-search-input" placeholder="Filter player...">
+                </div>
+            </div>
+        </div>
+
+        <div class="summary-strip" id="chainSummary"></div>
+
+        <div class="status-bar">
+            <span id="cStatus">Loading chain_ratings.json...</span>
+        </div>
+
+        <div class="table-wrap" style="max-height: 66vh;">
+            <table>
+                <thead id="cHead"></thead>
+                <tbody id="cBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ==================== SUB-TAB 3: TEAM ELO ==================== -->
+    <div id="sectionTeam" style="display:none;">
+        <div class="filter-panel">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label for="teamEloView">Model View:</label>
+                    <select id="teamEloView">
+                        <option value="six">Six Decomposed Elos (2000–2026)</option>
+                        <option value="century">130-Year Century Elo (1897–2026)</option>
+                        <option value="peaks">All-Time Peak &amp; Low Elo Records</option>
+                        <option value="hga">Venue Home Ground Advantage (HGA)</option>
+                    </select>
+                </div>
+                <div class="filter-group" id="eloSeasonWrap">
+                    <label for="eloSeasonSel">Season:</label>
+                    <select id="eloSeasonSel"></select>
+                </div>
+                <button type="button" id="tExportBtn" style="margin-left:auto;">Export CSV</button>
+            </div>
+        </div>
+
+        <div class="summary-strip" id="eloSummary"></div>
+
+        <div class="status-bar">
+            <span id="tStatus">Loading Elo models...</span>
+        </div>
+
+        <div class="table-wrap" style="max-height: 66vh;">
+            <table>
+                <thead id="tHead"></thead>
+                <tbody id="tBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script src="./shared.js?v=7"></script>
+    <script>
+    (function () {
+        AFL.renderNav("ratings");
+
+        const RATINGS_TOOLTIPS = new Map([
+            ["af_val", { label: "AFL Fantasy Points", category: "Fantasy Scoring", better: "higher", tooltip: "Official AFL Fantasy score: Kicks (3), Handballs (2), Marks (3), Tackles (4), FF (1), FA (-3), Goals (6), Behinds (1)." }],
+            ["af_sd", { label: "Fantasy Std Dev", category: "Consistency", better: "lower", tooltip: "Standard Deviation of fantasy scores. Lower = steadier scoring; higher = boom-or-bust." }],
+            ["af_cv", { label: "Fantasy CV%", category: "Consistency", better: "lower", tooltip: "Coefficient of Variation (StdDev / Avg * 100). Lower = more consistent relative to average." }],
+            ["af_min", { label: "Fantasy Floor", category: "Range", better: "higher", tooltip: "Lowest single-game fantasy score in this window." }],
+            ["af_max", { label: "Fantasy Ceiling", category: "Range", better: "higher", tooltip: "Highest single-game fantasy score in this window." }],
+            ["rat_val", { label: "AFL Player Ratings", category: "Impact / Equity", better: "higher", tooltip: "Official Champion Data Player Ratings measuring net equity gained/lost across every action." }],
+            ["rat_sd", { label: "Ratings Std Dev", category: "Consistency", better: "lower", tooltip: "Standard Deviation of Player Ratings per match." }],
+            ["rat_cv", { label: "Ratings CV%", category: "Consistency", better: "lower", tooltip: "Coefficient of Variation for Player Ratings (StdDev / Avg * 100)." }],
+            ["rat_min", { label: "Ratings Floor", category: "Range", better: "higher", tooltip: "Lowest single-game Player Ratings score in this window." }],
+            ["rat_max", { label: "Ratings Ceiling", category: "Range", better: "higher", tooltip: "Highest single-game Player Ratings score in this window." }],
+            ["gp", { label: "Games Played", category: "Participation", better: "higher", tooltip: "Total games played." }],
+            ["avgTog", { label: "Average TOG%", category: "Participation", better: "higher", tooltip: "Average percentage of match time spent on the ground." }],
+        ]);
+
+        const CHAIN_TOOLTIPS = new Map([
+            ["pts_vorp_pg", { label: "Chain Pts VORP / G", category: "Headline Impact", better: "higher", tooltip: "Equal-split scoring-chain points per game MINUS your position's league average. Best leverage-neutral indicator (r = +0.743 vs Official Player Ratings)." }],
+            ["wpa_vorp_pg", { label: "Chain WPA VORP / G", category: "Clutch Impact", better: "higher", tooltip: "Equal-split real Win Probability Added per game MINUS your position's league average. Combines scoring involvement with big-moment leverage." }],
+            ["pts_pg", { label: "Raw Chain Pts / G", category: "Raw Volume", better: "higher", tooltip: "Average equal-split points per game from scoring chains touched (6 pt goal / 1 pt behind divided by unique players in the chain)." }],
+            ["wpa_pg", { label: "Raw Chain WPA / G", category: "Raw Volume", better: "higher", tooltip: "Average equal-split Win Probability Added per game across scoring chains touched." }],
+            ["cwpa", { label: "Q4 Clutch WPA (Total)", category: "Clutch", better: "higher", tooltip: "Total Chain WPA earned in Quarter 4 when the margin entering the chain was 18 points or less." }],
+            ["sc_pg", { label: "Scoring Chains / G", category: "Involvement", better: "higher", tooltip: "Average number of team scoring chains (goals or behinds) this player touched per game." }],
+            ["sc", { label: "Total Scoring Chains", category: "Involvement", better: "higher", tooltip: "Total team scoring chains touched across the selected seasons." }],
+            ["rat_pg", { label: "Official Ratings / G", category: "Benchmark", better: "higher", tooltip: "Champion Data's official Player Ratings points per game (X/Y coordinate-aware benchmark)." }],
+            ["af_pg", { label: "AFL Fantasy / G", category: "Benchmark", better: "higher", tooltip: "AFL Fantasy points per game for quick comparison." }],
+        ]);
+
+        let meta = null, baseColumns = [], columns = [], players = [];
+        let eloPayload = null, chainPayload = null;
+        let activeTab = "player";
+
+        // Player Ratings State
+        let playerStatsRows = [];
+        let pSortKey = "af_val", pSortDir = "desc";
+        let lastPlayerRendered = [];
+
+        // Chain Impact State
+        let cSortKey = "pts_vorp_pg", cSortDir = "desc";
+        let lastChainRendered = [];
+
+        // Team Elo State
+        let eloView = "six";
+        let tSortKey = "comp_pts", tSortDir = "desc";
+        let lastEloRendered = [];
+
+        const FILTERABLE_STATS = [
+            { key: "af_val", label: "AFL Fantasy Points" },
+            { key: "rat_val", label: "AFL Player Ratings" },
+            { key: "disp", label: "Disposals" },
+            { key: "k", label: "Kicks" },
+            { key: "hb", label: "Handballs" },
+            { key: "mk", label: "Marks" },
+            { key: "cm", label: "Contested Marks" },
+            { key: "tk", label: "Tackles" },
+            { key: "g", label: "Goals" },
+            { key: "b", label: "Behinds" },
+            { key: "cl", label: "Clearances" },
+            { key: "cp", label: "Contested Possessions" },
+            { key: "up", label: "Uncontested Possessions" },
+            { key: "i50", label: "Inside 50s" },
+            { key: "r50", label: "Rebound 50s" },
+            { key: "mg", label: "Metres Gained" },
+            { key: "to", label: "Turnovers" },
+            { key: "clg", label: "Clangers" },
+            { key: "ho", label: "Hitouts" },
+            { key: "int", label: "Intercepts" },
+            { key: "avgTog", label: "Average TOG%" },
+        ];
+
+        const els = {
+            tabPlayer: document.getElementById("tabPlayer"),
+            tabChain: document.getElementById("tabChain"),
+            tabTeam: document.getElementById("tabTeam"),
+            sectionPlayer: document.getElementById("sectionPlayer"),
+            sectionChain: document.getElementById("sectionChain"),
+            sectionTeam: document.getElementById("sectionTeam"),
+
+            pMode: document.getElementById("pMode"),
+            pFromDate: document.getElementById("pFromDate"),
+            pToDate: document.getElementById("pToDate"),
+            pPos: document.getElementById("pPos"),
+            pMinGp: document.getElementById("pMinGp"),
+            pSearch: document.getElementById("pSearch"),
+            pStatus: document.getElementById("pStatus"),
+            pHead: document.getElementById("pHead"),
+            pBody: document.getElementById("pBody"),
+            pExportBtn: document.getElementById("pExportBtn"),
+            rulesList: document.getElementById("rulesList"),
+            addRuleBtn: document.getElementById("addRuleBtn"),
+            clearRulesBtn: document.getElementById("clearRulesBtn"),
+
+            cFromYear: document.getElementById("cFromYear"),
+            cToYear: document.getElementById("cToYear"),
+            cPos: document.getElementById("cPos"),
+            cTeam: document.getElementById("cTeam"),
+            cMinGp: document.getElementById("cMinGp"),
+            cSearch: document.getElementById("cSearch"),
+            chainSummary: document.getElementById("chainSummary"),
+            cStatus: document.getElementById("cStatus"),
+            cHead: document.getElementById("cHead"),
+            cBody: document.getElementById("cBody"),
+            cExportBtn: document.getElementById("cExportBtn"),
+
+            teamEloView: document.getElementById("teamEloView"),
+            eloSeasonWrap: document.getElementById("eloSeasonWrap"),
+            eloSeasonSel: document.getElementById("eloSeasonSel"),
+            eloSummary: document.getElementById("eloSummary"),
+            tStatus: document.getElementById("tStatus"),
+            tHead: document.getElementById("tHead"),
+            tBody: document.getElementById("tBody"),
+            tExportBtn: document.getElementById("tExportBtn"),
+        };
+
+        function switchPillarTab(tab) {
+            activeTab = tab;
+            els.tabPlayer.classList.toggle("active", tab === "player");
+            els.tabChain.classList.toggle("active", tab === "chain");
+            els.tabTeam.classList.toggle("active", tab === "team");
+            els.sectionPlayer.style.display = tab === "player" ? "block" : "none";
+            els.sectionChain.style.display = tab === "chain" ? "block" : "none";
+            els.sectionTeam.style.display = tab === "team" ? "block" : "none";
+            if (tab === "chain" && !chainPayload) loadChainData();
+            if (tab === "team" && !eloPayload) loadEloData();
+        }
+
+        // =============================================================
+        // TAB 1: PLAYER RATINGS (Fantasy & Official Player Ratings)
+        // =============================================================
+        function addRuleRow(key = "af_val", op = "gte", val = "") {
+            const emptyNotice = els.rulesList.querySelector(".empty-rules-notice");
+            if (emptyNotice) emptyNotice.remove();
+
+            const row = document.createElement("div");
+            row.className = "rule-row";
+            const optionsHtml = FILTERABLE_STATS.map(c =>
+                `<option value="${c.key}" ${c.key === key ? "selected" : ""}>${AFL.escapeHtml(c.label)}</option>`
+            ).join("");
+
+            row.innerHTML = `
+                <span>Rule:</span>
+                <select class="rule-stat">${optionsHtml}</select>
+                <select class="rule-op">
+                    <option value="gte" ${op === "gte" ? "selected" : ""}>&ge; (at least)</option>
+                    <option value="gt"  ${op === "gt"  ? "selected" : ""}>&gt; (greater than)</option>
+                    <option value="lte" ${op === "lte" ? "selected" : ""}>&le; (at most)</option>
+                    <option value="lt"  ${op === "lt"  ? "selected" : ""}>&lt; (less than)</option>
+                    <option value="eq"  ${op === "eq"  ? "selected" : ""}>= (exactly)</option>
+                </select>
+                <input type="number" class="rule-val" value="${val}" placeholder="Value..." style="width: 75px;" step="any">
+                <button type="button" class="remove-rule-btn" title="Remove rule">&times;</button>
+            `;
+
+            row.querySelector(".remove-rule-btn").addEventListener("click", () => {
+                row.remove();
+                if (els.rulesList.querySelectorAll(".rule-row").length === 0) {
+                    els.rulesList.innerHTML = '<span class="empty-rules-notice" style="color:#777; font-size:12px;">No stat rules applied. (Showing all qualified players)</span>';
+                }
+                renderPlayers();
+            });
+
+            row.querySelectorAll("select, input").forEach(el => el.addEventListener("input", renderPlayers));
+            els.rulesList.appendChild(row);
+        }
+
+        async function refreshPlayers() {
+            const fromD = els.pFromDate.value || meta.min_date;
+            const toD = els.pToDate.value || meta.max_date;
+            const startY = Math.max(meta.seasons[0], Number(fromD.slice(0, 4)));
+            const endY = Math.min(meta.seasons[meta.seasons.length - 1], Number(toD.slice(0, 4)));
+            const years = meta.seasons.filter(y => y >= startY && y <= endY);
+
+            els.pStatus.textContent = `Loading player game logs (${years.join(", ")})...`;
+            const seasonArrays = await Promise.all(years.map(AFL.loadSeasonStats));
+
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const afIdx = AFL.STAT_OFFSET + idxMap["af"];
+            const ratIdx = AFL.STAT_OFFSET + idxMap["rat"];
+            const togIdx = AFL.STAT_OFFSET + idxMap["tog"];
+
+            const pMap = new Map();
+            for (let yi = 0; yi < years.length; yi++) {
+                const rows = seasonArrays[yi];
+                for (let i = 0; i < rows.length; i++) {
+                    const r = rows[i];
+                    const d = r[2];
+                    if (d < fromD || d > toD) continue;
+                    const tog = r[togIdx];
+                    if (!tog || tog <= 0) continue;
+
+                    const pIdx = r[0];
+                    let e = pMap.get(pIdx);
+                    if (!e) {
+                        e = {
+                            pIdx, lastDate: d, lastTeam: r[3], gp: 0,
+                            afVals: [], ratVals: [], togSum: 0,
+                            statSums: new Float64Array(FILTERABLE_STATS.length)
+                        };
+                        pMap.set(pIdx, e);
+                    }
+                    if (d >= e.lastDate) { e.lastDate = d; e.lastTeam = r[3]; }
+                    e.gp++;
+                    e.togSum += tog;
+                    if (r[afIdx] !== null && r[afIdx] !== undefined) e.afVals.push(r[afIdx]);
+                    if (r[ratIdx] !== null && r[ratIdx] !== undefined) e.ratVals.push(r[ratIdx]);
+
+                    FILTERABLE_STATS.forEach((fs, sIdx) => {
+                        const colIdx = idxMap[fs.key];
+                        if (colIdx !== undefined) {
+                            const v = r[AFL.STAT_OFFSET + colIdx];
+                            if (v !== null && v !== undefined) e.statSums[sIdx] += v;
+                        }
+                    });
+                }
+            }
+
+            playerStatsRows = [];
+            for (const e of pMap.values()) {
+                const p = players[e.pIdx];
+                const calcStats = arr => {
+                    const n = arr.length;
+                    if (!n) return { avg: null, tot: 0, sd: null, cv: null, min: null, max: null };
+                    const tot = arr.reduce((s, x) => s + x, 0);
+                    const avg = tot / n;
+                    const variance = n > 1 ? arr.reduce((s, x) => s + Math.pow(x - avg, 2), 0) / (n - 1) : 0;
+                    const sd = Math.sqrt(variance);
+                    const cv = avg > 0 ? (sd / avg) * 100 : null;
+                    return { avg, tot, sd, cv, min: Math.min(...arr), max: Math.max(...arr) };
+                };
+
+                const af = calcStats(e.afVals);
+                const rat = calcStats(e.ratVals);
+                const avgTog = e.gp > 0 ? e.togSum / e.gp : 75;
+
+                const rowObj = {
+                    pid: p[0], name: p[1], team: meta.teams[e.lastTeam] || "", pos: p[2] || "",
+                    gp: e.gp, avgTog,
+                    af_avg: af.avg, af_tot: af.tot, af_p100: (af.tot && e.togSum > 0) ? (af.tot / e.togSum) * 100 : null,
+                    af_sd: af.sd, af_cv: af.cv, af_min: af.min, af_max: af.max,
+                    rat_avg: rat.avg, rat_tot: rat.tot, rat_p100: (rat.tot && e.togSum > 0) ? (rat.tot / e.togSum) * 100 : null,
+                    rat_sd: rat.sd, rat_cv: rat.cv, rat_min: rat.min, rat_max: rat.max,
+                };
+
+                FILTERABLE_STATS.forEach((fs, sIdx) => {
+                    if (fs.key !== "af_val" && fs.key !== "rat_val" && fs.key !== "avgTog") {
+                        rowObj[fs.key] = e.gp > 0 ? e.statSums[sIdx] / e.gp : 0;
+                    }
+                });
+
+                playerStatsRows.push(rowObj);
+            }
+            renderPlayers();
+        }
+
+        function renderPlayers() {
+            const mode = els.pMode.value;
+            const posFilter = els.pPos.value;
+            const search = els.pSearch.value.trim().toLowerCase();
+            const minGp = Math.max(1, Number(els.pMinGp.value) || 1);
+
+            const criteria = [];
+            els.rulesList.querySelectorAll(".rule-row").forEach(row => {
+                const stat = row.querySelector(".rule-stat").value;
+                const op = row.querySelector(".rule-op").value;
+                const valStr = row.querySelector(".rule-val").value.trim();
+                if (valStr !== "") criteria.push({ stat, op, num: Number(valStr) });
+            });
+
+            playerStatsRows.forEach(r => {
+                r.af_val = mode === "total" ? r.af_tot : (mode === "per100" ? r.af_p100 : r.af_avg);
+                r.rat_val = mode === "total" ? r.rat_tot : (mode === "per100" ? r.rat_p100 : r.rat_avg);
+            });
+
+            const filtered = playerStatsRows.filter(r => {
+                if (r.gp < minGp) return false;
+                if (posFilter !== "ALL" && r.pos !== posFilter) return false;
+                if (search && !r.name.toLowerCase().includes(search)) return false;
+                for (const crit of criteria) {
+                    const v = r[crit.stat];
+                    if (v === null || v === undefined) return false;
+                    if (crit.op === "gte" && !(v >= crit.num)) return false;
+                    if (crit.op === "gt"  && !(v >  crit.num)) return false;
+                    if (crit.op === "lte" && !(v <= crit.num)) return false;
+                    if (crit.op === "lt"  && !(v <  crit.num)) return false;
+                    if (crit.op === "eq"  && !(Math.abs(v - crit.num) < 0.001)) return false;
+                }
+                return true;
+            });
+
+            const modeLabel = mode === "total" ? "Total" : (mode === "per100" ? "Per 100% TOG" : "Avg");
+            const afDec = mode === "total" ? 0 : 1;
+            const ratDec = mode === "total" ? 1 : 2;
+
+            const cols = [
+                { key: "name", label: "Player", left: true, sticky: true, type: "str" },
+                { key: "team", label: "Team", left: true, type: "str" },
+                { key: "pos", label: "Position", left: true, type: "str" },
+                { key: "gp", label: "GP", dec: 0 },
+                { key: "avgTog", label: "Avg TOG%", dec: 1 },
+                { key: "af_val", label: `Fantasy (${modeLabel})`, dec: afDec, div: true },
+                { key: "af_sd", label: "Fantasy StdDev", dec: 1 },
+                { key: "af_cv", label: "Fantasy CV%", dec: 1 },
+                { key: "af_min", label: "Fantasy Floor", dec: 0 },
+                { key: "af_max", label: "Fantasy Ceil", dec: 0 },
+                { key: "rat_val", label: `Ratings (${modeLabel})`, dec: ratDec, div: true },
+                { key: "rat_sd", label: "Ratings StdDev", dec: 2 },
+                { key: "rat_cv", label: "Ratings CV%", dec: 1 },
+                { key: "rat_min", label: "Ratings Floor", dec: 1 },
+                { key: "rat_max", label: "Ratings Ceil", dec: 1 },
+            ];
+
+            let headHtml = `<tr class="group-row">
+                <th colspan="5">Player Profile</th>
+                <th colspan="5" class="section-divider">AFL Fantasy Points</th>
+                <th colspan="5" class="section-divider">Official Player Ratings</th>
+            </tr><tr class="col-row">`;
+
+            cols.forEach(c => {
+                const isSort = c.key === pSortKey;
+                const arrow = isSort ? (pSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                const cls = [c.left ? "left" : "", c.sticky ? "sticky-col" : "", c.div ? "section-divider" : "", isSort ? "sorted" : ""].filter(Boolean).join(" ");
+                headHtml += `<th class="${cls}" data-k="${c.key}" data-key="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            });
+            els.pHead.innerHTML = headHtml + "</tr>";
+            AFL.bindTooltipEvents(els.pHead, RATINGS_TOOLTIPS);
+
+            els.pHead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    const def = cols.find(c => c.key === k);
+                    if (pSortKey === k) pSortDir = pSortDir === "desc" ? "asc" : "desc";
+                    else { pSortKey = k; pSortDir = def.type === "str" ? "asc" : "desc"; }
+                    renderPlayers();
+                });
+            });
+
+            const sDef = cols.find(c => c.key === pSortKey) || cols[5];
+            filtered.sort((a, b) => {
+                const va = a[pSortKey], vb = b[pSortKey];
+                if (va === null || va === undefined) return 1;
+                if (vb === null || vb === undefined) return -1;
+                const cmp = sDef.type === "str" ? String(va).localeCompare(String(vb)) : (Number(va) - Number(vb));
+                return pSortDir === "asc" ? cmp : -cmp;
+            });
+            lastPlayerRendered = filtered;
+
+            const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
+            els.pBody.innerHTML = filtered.map(r => `<tr>${cols.map(c => {
+                const v = r[c.key];
+                const cls = [c.left ? "left" : "", c.sticky ? "player-cell sticky-col" : "", c.div ? "section-divider" : ""].filter(Boolean).join(" ");
+                if (c.key === "name") return `<td class="${cls}"><a href="./player.html?id=${encodeURIComponent(r.pid)}${compQ}">${AFL.escapeHtml(v)}</a></td>`;
+                if (c.type === "str") return `<td class="${cls}">${AFL.escapeHtml(v || "—")}</td>`;
+                if (v === null || v === undefined) return `<td class="${cls}">&mdash;</td>`;
+                const s = Number(v).toFixed(c.dec);
+                if (c.key === "af_cv" || c.key === "rat_cv" || c.key === "avgTog") return `<td class="${cls}">${s}%</td>`;
+                if (c.key === "af_val" || c.key === "rat_val") return `<td class="${cls}"><b>${s}</b></td>`;
+                return `<td class="${cls}">${s}</td>`;
+            }).join("")}</tr>`).join("");
+
+            els.pStatus.textContent = `Showing ${filtered.length.toLocaleString()} players (Min ${minGp} GP). Sorted by ${cols.find(c=>c.key===pSortKey)?.label || pSortKey} ${pSortDir === "desc" ? "descending" : "ascending"}.`;
+        }
+
+        // =============================================================
+        // TAB 2: SCORING-CHAIN IMPACT RATINGS
+        // =============================================================
+        async function loadChainData() {
+            if (AFL.getComp() === "aflw") {
+                els.cStatus.textContent = "Scoring-Chain Impact Ratings are currently compiled for AFLM only (2017–2026). Switch League to AFLM above.";
+                return;
+            }
+            els.cStatus.textContent = "Loading chain_ratings.json...";
+            const res = await fetch("./data/web/chain_ratings.json", { cache: "no-store" });
+            if (!res.ok) {
+                els.cStatus.textContent = "Could not load chain_ratings.json. Run afl/scripts/build_chain_ratings_json.py first.";
+                return;
+            }
+            chainPayload = await res.json();
+
+            const seasons = chainPayload.seasons || [];
+            const minY = seasons[0], maxY = seasons[seasons.length - 1];
+            seasons.forEach(y => {
+                els.cFromYear.add(new Option(y, y, y === maxY, y === maxY));
+                els.cToYear.add(new Option(y, y, y === maxY, y === maxY));
+            });
+
+            const teamsSet = new Set();
+            const posSet = new Set();
+            seasons.forEach(y => {
+                (chainPayload.by_season[String(y)] || []).forEach(r => {
+                    if (r.team) teamsSet.add(r.team);
+                    if (r.pos && r.pos !== "UNKNOWN") posSet.add(r.pos);
+                });
+            });
+            [...teamsSet].sort().forEach(t => els.cTeam.add(new Option(t, t)));
+            [...posSet].sort().forEach(p => els.cPos.add(new Option(p, p)));
+
+            document.querySelectorAll(".c-preset-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll(".c-preset-btn").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    const p = btn.dataset.preset;
+                    if (p === "latest") { els.cFromYear.value = maxY; els.cToYear.value = maxY; }
+                    else if (p === "2025") { els.cFromYear.value = 2025; els.cToYear.value = 2025; }
+                    else if (p === "last3") { els.cFromYear.value = Math.max(minY, maxY - 2); els.cToYear.value = maxY; }
+                    else { els.cFromYear.value = minY; els.cToYear.value = maxY; }
+                    renderChainRatings();
+                });
+            });
+
+            renderChainRatings();
+        }
+
+        function renderChainRatings() {
+            if (!chainPayload) return;
+            const y1 = Number(els.cFromYear.value), y2 = Number(els.cToYear.value);
+            const lo = Math.min(y1, y2), hi = Math.max(y1, y2);
+            const years = chainPayload.seasons.filter(y => y >= lo && y <= hi);
+
+            // Aggregate raw counts per player across selected years (keyed by pid if matched, else name+team)
+            const agg = new Map();
+            const posAgg = new Map(); // pos -> { gp, pts, wpa }
+
+            for (const yr of years) {
+                const pa = chainPayload.pos_avgs[String(yr)] || {};
+                for (const [pos, d] of Object.entries(pa)) {
+                    if (!posAgg.has(pos)) posAgg.set(pos, { gp: 0, pts: 0, wpa: 0 });
+                    const target = posAgg.get(pos);
+                    target.gp += d.gp;
+                    target.pts += d.pts_pg * d.gp;
+                    target.wpa += d.wpa_pg * d.gp;
+                }
+
+                const yrRows = chainPayload.by_season[String(yr)] || [];
+                for (const r of yrRows) {
+                    const key = r.pid ? r.pid : `${r.name}__${r.team}`;
+                    let e = agg.get(key);
+                    if (!e) {
+                        e = {
+                            pid: r.pid, name: r.name, team: r.team, pos: r.pos, lastYr: yr,
+                            gp: 0, sc: 0, pts: 0, wpa: 0, csc: 0, cwpa: 0, rat: 0, af: 0,
+                        };
+                        agg.set(key, e);
+                    }
+                    if (yr >= e.lastYr) {
+                        e.team = r.team;
+                        e.pos = r.pos;
+                        e.lastYr = yr;
+                    }
+                    e.gp += r.gp;
+                    e.sc += r.sc;
+                    e.pts += r.pts;
+                    e.wpa += r.wpa;
+                    e.csc += r.csc;
+                    e.cwpa += r.cwpa;
+                    e.rat += r.rat;
+                    e.af += r.af;
+                }
+            }
+
+            const posBase = {};
+            for (const [pos, d] of posAgg.entries()) {
+                posBase[pos] = {
+                    pts_pg: d.gp > 0 ? d.pts / d.gp : 0,
+                    wpa_pg: d.gp > 0 ? d.wpa / d.gp : 0,
+                };
+            }
+
+            const posFilter = els.cPos.value;
+            const teamFilter = els.cTeam.value;
+            const minGp = Math.max(1, Number(els.cMinGp.value) || 1);
+            const search = els.cSearch.value.trim().toLowerCase();
+
+            const rows = [];
+            for (const e of agg.values()) {
+                if (e.gp < minGp) continue;
+                if (posFilter !== "ALL" && e.pos !== posFilter) continue;
+                if (teamFilter !== "ALL" && e.team !== teamFilter) continue;
+                if (search && !e.name.toLowerCase().includes(search)) continue;
+
+                const pb = posBase[e.pos] || { pts_pg: 0, wpa_pg: 0 };
+                const pts_pg = e.pts / e.gp;
+                const wpa_pg = e.wpa / e.gp;
+
+                rows.push({
+                    ...e,
+                    sc_pg: e.sc / e.gp,
+                    pts_pg,
+                    wpa_pg,
+                    pts_vorp_pg: pts_pg - pb.pts_pg,
+                    wpa_vorp_pg: wpa_pg - pb.wpa_pg,
+                    rat_pg: e.rat > 0 ? e.rat / e.gp : null,
+                    af_pg: e.af > 0 ? e.af / e.gp : null,
+                });
+            }
+
+            // Summary KPIs
+            const topPts = [...rows].sort((a, b) => b.pts_vorp_pg - a.pts_vorp_pg)[0];
+            const topWpa = [...rows].sort((a, b) => b.wpa_vorp_pg - a.wpa_vorp_pg)[0];
+            const topClutch = [...rows].sort((a, b) => b.cwpa - a.cwpa)[0];
+            els.chainSummary.innerHTML = `
+                <div class="summary-stat"><div class="ss-label">Span</div><div class="ss-val">${lo === hi ? lo : lo + "–" + hi}</div></div>
+                <div class="summary-stat"><div class="ss-label">Qualified Players</div><div class="ss-val">${rows.length}</div></div>
+                <div class="summary-stat"><div class="ss-label">#1 Chain Pts VORP/G</div><div class="ss-val" style="font-size:12px;">${topPts ? `${AFL.escapeHtml(topPts.name)} (${topPts.pts_vorp_pg >= 0 ? "+" : ""}${topPts.pts_vorp_pg.toFixed(2)})` : "—"}</div></div>
+                <div class="summary-stat"><div class="ss-label">#1 Chain WPA VORP/G</div><div class="ss-val" style="font-size:12px;">${topWpa ? `${AFL.escapeHtml(topWpa.name)} (${topWpa.wpa_vorp_pg >= 0 ? "+" : ""}${topWpa.wpa_vorp_pg.toFixed(3)})` : "—"}</div></div>
+                <div class="summary-stat"><div class="ss-label">#1 Q4 Clutch WPA</div><div class="ss-val" style="font-size:12px;">${topClutch ? `${AFL.escapeHtml(topClutch.name)} (+${topClutch.cwpa.toFixed(3)})` : "—"}</div></div>
+            `;
+
+            const cols = [
+                { key: "name", label: "Player", left: true, sticky: true, type: "str" },
+                { key: "team", label: "Club", left: true, type: "str" },
+                { key: "pos", label: "Position", left: true, type: "str" },
+                { key: "gp", label: "GP", dec: 0 },
+                { key: "pts_vorp_pg", label: "Pts VORP / G", dec: 2, div: true, signed: true, bold: true },
+                { key: "wpa_vorp_pg", label: "WPA VORP / G", dec: 3, signed: true, bold: true },
+                { key: "pts_pg", label: "Raw Pts / G", dec: 2, div: true },
+                { key: "wpa_pg", label: "Raw WPA / G", dec: 3 },
+                { key: "cwpa", label: "Q4 Clutch WPA", dec: 3, signed: true },
+                { key: "sc_pg", label: "SC / G", dec: 1, div: true },
+                { key: "sc", label: "Total SC", dec: 0 },
+                { key: "rat_pg", label: "Official Rat / G", dec: 2, div: true },
+                { key: "af_pg", label: "Fantasy / G", dec: 1 },
+            ];
+
+            let headHtml = `<tr class="group-row">
+                <th colspan="4">Player</th>
+                <th colspan="2" class="section-divider">Position-Adjusted Impact (VORP)</th>
+                <th colspan="3" class="section-divider">Raw Chain Output &amp; Clutch</th>
+                <th colspan="2" class="section-divider">Volume</th>
+                <th colspan="2" class="section-divider">Benchmarks</th>
+            </tr><tr class="col-row">`;
+            cols.forEach(c => {
+                const isSort = c.key === cSortKey;
+                const arrow = isSort ? (cSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                const cls = [c.left ? "left" : "", c.sticky ? "sticky-col" : "", c.div ? "section-divider" : "", isSort ? "sorted" : ""].filter(Boolean).join(" ");
+                headHtml += `<th class="${cls}" data-k="${c.key}" data-key="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            });
+            els.cHead.innerHTML = headHtml + "</tr>";
+            AFL.bindTooltipEvents(els.cHead, CHAIN_TOOLTIPS);
+
+            els.cHead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    const def = cols.find(c => c.key === k);
+                    if (cSortKey === k) cSortDir = cSortDir === "desc" ? "asc" : "desc";
+                    else { cSortKey = k; cSortDir = def.type === "str" ? "asc" : "desc"; }
+                    renderChainRatings();
+                });
+            });
+
+            const sDef = cols.find(c => c.key === cSortKey) || cols[4];
+            rows.sort((a, b) => {
+                const va = a[cSortKey], vb = b[cSortKey];
+                if (va === null || va === undefined) return 1;
+                if (vb === null || vb === undefined) return -1;
+                const cmp = sDef.type === "str" ? String(va).localeCompare(String(vb)) : (Number(va) - Number(vb));
+                return cSortDir === "asc" ? cmp : -cmp;
+            });
+            lastChainRendered = rows;
+
+            els.cBody.innerHTML = rows.map(r => `<tr>${cols.map(c => {
+                const v = r[c.key];
+                const colorCls = c.signed ? (v > 0 ? "diff-pos" : (v < 0 ? "diff-neg" : "")) : "";
+                const cls = [c.left ? "left" : "", c.sticky ? "player-cell sticky-col" : "", c.div ? "section-divider" : "", colorCls].filter(Boolean).join(" ");
+                if (c.key === "name") {
+                    return r.pid
+                        ? `<td class="${cls}"><a href="./player.html?id=${encodeURIComponent(r.pid)}">${AFL.escapeHtml(v)}</a></td>`
+                        : `<td class="${cls}">${AFL.escapeHtml(v)}</td>`;
+                }
+                if (c.type === "str") return `<td class="${cls}">${AFL.escapeHtml(v || "—")}</td>`;
+                if (v === null || v === undefined) return `<td class="${cls}">&mdash;</td>`;
+                const s = (c.signed && v > 0 ? "+" : "") + Number(v).toFixed(c.dec);
+                return `<td class="${cls}">${c.bold ? `<b>${s}</b>` : s}</td>`;
+            }).join("")}</tr>`).join("");
+
+            els.cStatus.textContent = `Showing ${rows.length} players (${lo === hi ? lo : lo + "–" + hi}, min ${minGp} GP). Sorted by ${cols.find(c => c.key === cSortKey)?.label || cSortKey} ${cSortDir === "desc" ? "descending" : "ascending"}.`;
+        }
+
+        // =============================================================
+        // TAB 3: TEAM ELO RATINGS
+        // =============================================================
+        async function loadEloData() {
+            if (AFL.getComp() === "aflw") {
+                els.tStatus.textContent = "Team Elo models are currently compiled for AFLM history. Switch League to AFLM above.";
+                return;
+            }
+            els.tStatus.textContent = "Loading elo_ratings.json...";
+            const res = await fetch("./data/web/elo_ratings.json", { cache: "no-store" });
+            if (!res.ok) {
+                els.tStatus.textContent = "Could not load elo_ratings.json. Run afl/scripts/build_ratings_elo_json.py first.";
+                return;
+            }
+            eloPayload = await res.json();
+            populateEloSeasons();
+            renderTeamElo();
+        }
+
+        function populateEloSeasons() {
+            const v = els.teamEloView.value;
+            els.eloSeasonWrap.style.display = (v === "six" || v === "century") ? "flex" : "none";
+            els.eloSeasonSel.innerHTML = "";
+            const seasons = (v === "six" ? eloPayload.six_seasons : eloPayload.century_seasons) || [];
+            [...seasons].reverse().forEach(y => els.eloSeasonSel.add(new Option(y, y)));
+        }
+
+        function renderTeamElo() {
+            if (!eloPayload) return;
+            eloView = els.teamEloView.value;
+            const yr = els.eloSeasonSel.value;
+
+            if (eloView === "six") {
+                const rows = eloPayload.six_by_season[String(yr)] || [];
+                els.eloSummary.innerHTML = `
+                    <div class="summary-stat"><div class="ss-label">Season Snapshot</div><div class="ss-val">${yr}</div></div>
+                    <div class="summary-stat"><div class="ss-label">Active Clubs</div><div class="ss-val">${rows.length}</div></div>
+                    <div class="summary-stat"><div class="ss-label">#1 Composite Elo</div><div class="ss-val" style="font-size:13px;">${rows[0]?.team || "—"} (${rows[0]?.comp_pts || 0})</div></div>
+                    <div class="summary-stat"><div class="ss-label">#1 Scoring Atk</div><div class="ss-val" style="font-size:13px;">${[...rows].sort((a,b)=>b.atk_pts-a.atk_pts)[0]?.team || "—"}</div></div>
+                    <div class="summary-stat"><div class="ss-label">#1 Defending</div><div class="ss-val" style="font-size:13px;">${[...rows].sort((a,b)=>b.def_pts-a.def_pts)[0]?.team || "—"}</div></div>
+                `;
+                const cols = [
+                    { key: "team", label: "Club", left: true, sticky: true, type: "str" },
+                    { key: "gp", label: "GP", dec: 0 },
+                    { key: "comp_pts", label: "Composite Elo", dec: 1, div: true },
+                    { key: "atk_pts", label: "Scoring Atk", dec: 1 },
+                    { key: "def_pts", label: "Defense Pts", dec: 1 },
+                    { key: "comp_spd", label: "Score Speed", dec: 1, div: true },
+                    { key: "atk_spd", label: "Atk Speed", dec: 1 },
+                    { key: "def_spd", label: "Def Speed", dec: 1 },
+                    { key: "comp_ctr", label: "Counter Elo", dec: 1, div: true },
+                    { key: "atk_ctr", label: "Counter Atk", dec: 1 },
+                    { key: "def_ctr", label: "Counter Def", dec: 1 },
+                ];
+                renderGenericEloTable(cols, rows, "comp_pts", "desc", `${yr} Six Decomposed Elos (${rows.length} clubs).`);
+            } else if (eloView === "century") {
+                const rows = eloPayload.century_by_season[String(yr)] || [];
+                els.eloSummary.innerHTML = `
+                    <div class="summary-stat"><div class="ss-label">Season</div><div class="ss-val">${yr}</div></div>
+                    <div class="summary-stat"><div class="ss-label">Active Clubs</div><div class="ss-val">${rows.length}</div></div>
+                    <div class="summary-stat"><div class="ss-label">#1 Century Elo</div><div class="ss-val" style="font-size:13px;">${rows[0]?.team || "—"} (${rows[0]?.elo || 0})</div></div>
+                `;
+                const cols = [
+                    { key: "team", label: "Club", left: true, sticky: true, type: "str" },
+                    { key: "gp", label: `${yr} GP`, dec: 0 },
+                    { key: "elo", label: `${yr} Century Elo`, dec: 1, div: true },
+                    { key: "peak_elo", label: "All-Time Peak Elo", dec: 1, div: true },
+                    { key: "peak_yr", label: "Peak Year", dec: 0 },
+                ];
+                renderGenericEloTable(cols, rows, "elo", "desc", `${yr} 130-Year Century Elo Snapshot.`);
+            } else if (eloView === "peaks") {
+                const rows = eloPayload.century_peaks || [];
+                els.eloSummary.innerHTML = `
+                    <div class="summary-stat"><div class="ss-label">Historical Scope</div><div class="ss-val">1897–2026</div></div>
+                    <div class="summary-stat"><div class="ss-label">Clubs Tracked</div><div class="ss-val">${rows.length}</div></div>
+                    <div class="summary-stat"><div class="ss-label">Highest Elo Ever</div><div class="ss-val" style="font-size:13px;">${rows[0]?.team || "—"} (${rows[0]?.peak_elo} in ${rows[0]?.peak_yr})</div></div>
+                `;
+                const cols = [
+                    { key: "team", label: "Club", left: true, sticky: true, type: "str" },
+                    { key: "peak_elo", label: "All-Time Peak Elo", dec: 1, div: true },
+                    { key: "peak_yr", label: "Peak Season", dec: 0 },
+                    { key: "low_elo", label: "All-Time Low Elo", dec: 1, div: true },
+                    { key: "low_yr", label: "Lowest Season", dec: 0 },
+                ];
+                renderGenericEloTable(cols, rows, "peak_elo", "desc", `All-Time Peak & Low Century Elo Records (1897–2026).`);
+            } else if (eloView === "hga") {
+                const rows = eloPayload.venue_hga || [];
+                els.eloSummary.innerHTML = `
+                    <div class="summary-stat"><div class="ss-label">Venues Evaluated</div><div class="ss-val">${rows.length}</div></div>
+                    <div class="summary-stat"><div class="ss-label">Highest HGA Venue</div><div class="ss-val" style="font-size:12px;">${[...rows].sort((a,b)=>b.hga_elo-a.hga_elo)[0]?.venue || "—"}</div></div>
+                `;
+                const cols = [
+                    { key: "venue", label: "Venue", left: true, sticky: true, type: "str" },
+                    { key: "matches", label: "Matches", dec: 0 },
+                    { key: "first_yr", label: "First", dec: 0 },
+                    { key: "last_yr", label: "Latest", dec: 0 },
+                    { key: "home_win_pct", label: "Home Win %", dec: 1, div: true },
+                    { key: "avg_margin", label: "Avg Margin", dec: 2 },
+                    { key: "hga_elo", label: "HGA Elo Rating", dec: 1, div: true },
+                ];
+                renderGenericEloTable(cols, rows, "matches", "desc", `Empirical Home Ground Advantage across 31 historical AFL venues (min 20 matches).`);
+            }
+        }
+
+        function renderGenericEloTable(cols, rawRows, defSortKey, defSortDir, statusText) {
+            if (!cols.some(c => c.key === tSortKey)) {
+                tSortKey = defSortKey;
+                tSortDir = defSortDir;
+            }
+            els.tHead.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const isSort = c.key === tSortKey;
+                const arrow = isSort ? (tSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                const cls = [c.left ? "left" : "", c.sticky ? "sticky-col" : "", c.div ? "section-divider" : "", isSort ? "sorted" : ""].filter(Boolean).join(" ");
+                return `<th class="${cls}" data-k="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+            els.tHead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    const def = cols.find(c => c.key === k);
+                    if (tSortKey === k) tSortDir = tSortDir === "desc" ? "asc" : "desc";
+                    else { tSortKey = k; tSortDir = def.type === "str" ? "asc" : "desc"; }
+                    renderTeamElo();
+                });
+            });
+            const sDef = cols.find(c => c.key === tSortKey);
+            const sorted = [...rawRows].sort((a, b) => {
+                const va = a[tSortKey], vb = b[tSortKey];
+                if (va === null || va === undefined) return 1;
+                if (vb === null || vb === undefined) return -1;
+                const cmp = sDef.type === "str" ? String(va).localeCompare(String(vb)) : (Number(va) - Number(vb));
+                return tSortDir === "asc" ? cmp : -cmp;
+            });
+            lastEloRendered = sorted;
+            els.tBody.innerHTML = sorted.map(r => `<tr>${cols.map(c => {
+                const v = r[c.key];
+                const cls = [c.left ? "left" : "", c.sticky ? "sticky-col" : "", c.div ? "section-divider" : ""].filter(Boolean).join(" ");
+                if (c.type === "str") return `<td class="${cls}"><b>${AFL.escapeHtml(v)}</b></td>`;
+                if (v === null || v === undefined) return `<td class="${cls}">&mdash;</td>`;
+                if (c.key === "home_win_pct") return `<td class="${cls}"><b>${Number(v).toFixed(1)}%</b></td>`;
+                return `<td class="${cls}">${Number(v).toFixed(c.dec)}</td>`;
+            }).join("")}</tr>`).join("");
+            els.tStatus.textContent = statusText;
+        }
+
+        async function boot() {
+            const core = await AFL.loadCore();
+            meta = core.meta; baseColumns = core.columns; players = core.players;
+            columns = AFL.getMergedColumns(baseColumns);
+
+            const defYear = meta.default_season;
+            els.pFromDate.min = meta.min_date; els.pFromDate.max = meta.max_date;
+            els.pToDate.min = meta.min_date; els.pToDate.max = meta.max_date;
+            els.pFromDate.value = `${defYear}-01-01`;
+            els.pToDate.value = meta.max_date;
+
+            meta.positions.forEach(p => els.pPos.add(new Option(p, p)));
+
+            document.querySelectorAll("#sectionPlayer .preset-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll("#sectionPlayer .preset-btn").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    const p = btn.dataset.preset;
+                    if (p === "2026") { els.pFromDate.value = `${defYear}-01-01`; els.pToDate.value = meta.max_date; }
+                    else if (p === "2025") { els.pFromDate.value = "2025-01-01"; els.pToDate.value = "2025-12-31"; }
+                    else if (p === "last3") { els.pFromDate.value = `${defYear - 2}-01-01`; els.pToDate.value = meta.max_date; }
+                    else { els.pFromDate.value = meta.min_date; els.pToDate.value = meta.max_date; }
+                    refreshPlayers();
+                });
+            });
+
+            els.tabPlayer.addEventListener("click", () => switchPillarTab("player"));
+            els.tabChain.addEventListener("click", () => switchPillarTab("chain"));
+            els.tabTeam.addEventListener("click", () => switchPillarTab("team"));
+
+            els.pMode.addEventListener("change", renderPlayers);
+            els.pPos.addEventListener("change", renderPlayers);
+            els.pMinGp.addEventListener("change", renderPlayers);
+            els.pSearch.addEventListener("input", renderPlayers);
+            els.pFromDate.addEventListener("change", refreshPlayers);
+            els.pToDate.addEventListener("change", refreshPlayers);
+
+            els.addRuleBtn.addEventListener("click", () => addRuleRow("disp", "gte", "20"));
+            els.clearRulesBtn.addEventListener("click", () => {
+                els.rulesList.innerHTML = '<span class="empty-rules-notice" style="color:#777; font-size:12px;">No stat rules applied. (Showing all qualified players)</span>';
+                renderPlayers();
+            });
+
+            [els.cFromYear, els.cToYear, els.cPos, els.cTeam, els.cMinGp].forEach(el => el.addEventListener("change", renderChainRatings));
+            els.cSearch.addEventListener("input", renderChainRatings);
+
+            els.teamEloView.addEventListener("change", () => { populateEloSeasons(); renderTeamElo(); });
+            els.eloSeasonSel.addEventListener("change", renderTeamElo);
+
+            els.pExportBtn.addEventListener("click", () => {
+                const headers = ["Player","Team","Position","GP","Avg_TOG_Pct","Fantasy_Val","Fantasy_StdDev","Fantasy_CV_Pct","Fantasy_Floor","Fantasy_Ceil","Ratings_Val","Ratings_StdDev","Ratings_CV_Pct","Ratings_Floor","Ratings_Ceil"];
+                const rows = lastPlayerRendered.map(r => [
+                    r.name, r.team, r.pos, r.gp, Number(r.avgTog.toFixed(1)),
+                    r.af_val !== null ? Number(r.af_val.toFixed(1)) : "",
+                    r.af_sd !== null ? Number(r.af_sd.toFixed(1)) : "",
+                    r.af_cv !== null ? Number(r.af_cv.toFixed(1)) : "",
+                    r.af_min ?? "", r.af_max ?? "",
+                    r.rat_val !== null ? Number(r.rat_val.toFixed(2)) : "",
+                    r.rat_sd !== null ? Number(r.rat_sd.toFixed(2)) : "",
+                    r.rat_cv !== null ? Number(r.rat_cv.toFixed(1)) : "",
+                    r.rat_min !== null ? Number(r.rat_min.toFixed(1)) : "",
+                    r.rat_max !== null ? Number(r.rat_max.toFixed(1)) : ""
+                ]);
+                AFL.downloadCsv(`afl_player_ratings_${els.pMode.value}.csv`, headers, rows);
+            });
+
+            els.cExportBtn.addEventListener("click", () => {
+                const headers = ["Player","Club","Position","GP","Pts_VORP_PG","WPA_VORP_PG","Raw_Pts_PG","Raw_WPA_PG","Q4_Clutch_WPA","SC_PG","Total_SC","Official_Rat_PG","Fantasy_PG"];
+                const rows = lastChainRendered.map(r => [
+                    r.name, r.team, r.pos, r.gp,
+                    Number(r.pts_vorp_pg.toFixed(3)), Number(r.wpa_vorp_pg.toFixed(4)),
+                    Number(r.pts_pg.toFixed(3)), Number(r.wpa_pg.toFixed(4)),
+                    Number(r.cwpa.toFixed(4)), Number(r.sc_pg.toFixed(2)), r.sc,
+                    r.rat_pg !== null ? Number(r.rat_pg.toFixed(2)) : "",
+                    r.af_pg !== null ? Number(r.af_pg.toFixed(1)) : "",
+                ]);
+                AFL.downloadCsv(`afl_chain_impact_${els.cFromYear.value}_${els.cToYear.value}.csv`, headers, rows);
+            });
+
+            els.tExportBtn.addEventListener("click", () => {
+                const view = els.teamEloView.value;
+                if (!lastEloRendered.length) return;
+                const keys = Object.keys(lastEloRendered[0]);
+                const rows = lastEloRendered.map(r => keys.map(k => r[k] ?? ""));
+                AFL.downloadCsv(`afl_elo_${view}.csv`, keys, rows);
+            });
+
+            refreshPlayers();
+        }
+        boot();
+    })();
+    </script>
+</body>
+</html>

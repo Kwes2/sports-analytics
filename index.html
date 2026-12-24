@@ -3,117 +3,183 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sports Reference Hub</title>
+    <title>Reference Hub</title>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
             margin: 0;
-            padding: 10px 20px;
-            background-color: #fff;
+            padding: 20px 30px;
+            background-color: #fcfcfc;
             color: #222;
         }
         header {
             border-bottom: 2px solid #333;
-            padding-bottom: 8px;
-            margin-bottom: 20px;
+            padding-bottom: 12px;
+            margin-bottom: 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .header-title h1 {
+            font-size: 24px;
+            margin: 0;
+            letter-spacing: -0.5px;
         }
         .sport-nav {
             display: flex;
-            gap: 12px;
-            font-size: 16px;
-            font-weight: bold;
-            margin-bottom: 8px;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            flex-wrap: wrap;
+            align-items: center;
         }
         .sport-nav a {
             color: #333;
             text-decoration: none;
-            padding: 4px 8px;
-            border-radius: 2px;
+            padding: 5px 10px;
+            border-radius: 4px;
+            background: #eee;
+            transition: background 0.15s, color 0.15s;
         }
-        .sport-nav a:hover, .sport-nav a.active {
+        .sport-nav a:hover {
             background-color: #333;
             color: #fff;
         }
+        .nav-divider {
+            color: #aaa;
+            font-weight: normal;
+            margin: 0 2px;
+        }
         .hub-container {
-            max-width: 900px;
+            max-width: 1000px;
         }
-        h1 {
-            font-size: 24px;
-            margin: 0 0 10px 0;
-        }
-        p {
-            font-size: 14px;
+        p.subtitle {
+            font-size: 15px;
             color: #555;
+            margin-top: 0;
+            margin-bottom: 25px;
             line-height: 1.5;
         }
-        .sport-cards {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-            gap: 16px;
-            margin-top: 20px;
+        .section-header {
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #777;
+            margin-top: 30px;
+            margin-bottom: 12px;
+            font-weight: 700;
+            border-bottom: 1px solid #e0e0e0;
+            padding-bottom: 4px;
         }
-        .sport-card {
-            border: 1px solid #ccc;
-            padding: 16px;
-            background: #fafafa;
-            border-radius: 3px;
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+        }
+        .card {
+            border: 1px solid #ddd;
+            padding: 18px 20px;
+            background: #fff;
+            border-radius: 6px;
             text-decoration: none;
             color: inherit;
             display: block;
-            transition: border-color 0.15s, background-color 0.15s;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+            transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
         }
-        .sport-card:hover {
-            border-color: #000;
-            background: #f0f0f0;
+        .card:hover {
+            border-color: #333;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            transform: translateY(-2px);
         }
-        .sport-card h2 {
-            font-size: 18px;
+        .card h2 {
+            font-size: 16px;
             margin: 0 0 6px 0;
             color: #0056b3;
         }
-        .sport-card p {
+        .card p {
             font-size: 13px;
             margin: 0;
-            color: #666;
+            color: #555;
+            line-height: 1.45;
         }
+
+        /* Module color accents */
+        .card-tool h2 { color: #2e7d32; }
+        .card-system h2 { color: #555; }
     </style>
 </head>
 <body>
 
     <header>
         <div class="sport-nav">
+            <a href="nba/">NBA</a>
             <a href="afl/">AFL</a>
             <a href="nfl/">NFL</a>
-            <a href="nba/" class="active">NBA</a>
             <a href="nhl/">NHL</a>
             <a href="f1/">F1</a>
+            <span class="nav-divider">|</span>
+            <a href="inaturalist/">iNaturalist</a>
+            <a href="national-parks/">National Parks</a>
+            <a href="apps/">Apps</a>
+            <span class="nav-divider">|</span>
+            <a href="server/">Server</a>
         </div>
     </header>
 
     <div class="hub-container">
-        <h1>Sports Analytics & Statistical Reference</h1>
-        <p>Select a sport to explore advanced tracking, expected metrics, shot quality distributions, and lineup evaluations.</p>
+        <p class="subtitle">Self-hosted reference tools, statistical tracking models, and server telemetry.</p>
 
-        <div class="sport-cards">
-            <a class="sport-card" href="nba/">
+        <!-- Section 1: Sports Analytics -->
+        <div class="section-header">Sports Analytics</div>
+        <div class="cards-grid">
+            <a class="card" href="nba/">
                 <h2>NBA Basketball &rarr;</h2>
                 <p>Complete statistical tracking, decomposed RAPM, shot-making over expected, passing networks, and Game Finder.</p>
             </a>
-            <a class="sport-card" href="afl/">
+            <a class="card" href="afl/">
                 <h2>AFL Australian Football &rarr;</h2>
                 <p>Player rankings, disposal efficiency, inside-50 metrics, and match schedules.</p>
             </a>
-            <a class="sport-card" href="nfl/">
+            <a class="card" href="nfl/">
                 <h2>NFL American Football &rarr;</h2>
-                <p>Drive efficiency, EPA per play, situational passing splits, and team standings.</p>
+                <p>Coming Soon</p>
             </a>
-            <a class="sport-card" href="nhl/">
+            <a class="card" href="nhl/">
                 <h2>NHL Ice Hockey &rarr;</h2>
-                <p>Corsi/Fenwick possession percentages, expected goals (xG), and netminder metrics.</p>
+                <p>Coming Soon</p>
             </a>
-            <a class="sport-card" href="f1/">
+            <a class="card" href="f1/">
                 <h2>Formula 1 Motorsport &rarr;</h2>
                 <p>Telemetry pace deltas, qualifying head-to-heads, and constructor points analysis.</p>
+            </a>
+        </div>
+
+        <!-- Section 2: Research & Tools -->
+        <div class="section-header">Other</div>
+        <div class="cards-grid">
+            <a class="card card-tool" href="inaturalist/">
+                <h2>iNaturalist &rarr;</h2>
+                <p>User species life-list ranked by global rarity, observation distributions, and total observers.</p>
+            </a>
+            <a class="card card-tool" href="national-parks/">
+                <h2>National Parks &rarr;</h2>
+                <p>User lists of visited AU National Parks.</p>
+            </a>
+            <a class="card card-tool" href="apps/">
+                <h2>Apps &rarr;</h2>
+                <p>Direct APK downloads for personal Android apps.</p>
+            </a>
+        </div>
+
+        <!-- Section 3: System Administration -->
+        <div class="section-header">System Administration</div>
+        <div class="cards-grid">
+            <a class="card card-system" href="server/">
+                <h2>Server Dashboard &rarr;</h2>
+                <p>Live laptop telemetry, CPU &amp; GPU temperatures, battery state, Tailscale status, and module disk footprint.</p>
             </a>
         </div>
     </div>

@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>iNaturalist Species Rarity (Test)</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      padding: 10px 20px;
+      background: #fff;
+      color: #222;
+      font-size: 13px;
+    }
+    header {
+      border-bottom: 2px solid #333;
+      padding-bottom: 8px;
+      margin-bottom: 16px;
+    }
+    .sport-nav {
+      display: flex;
+      gap: 12px;
+      font-size: 16px;
+      font-weight: bold;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .sport-nav a {
+      color: #333;
+      text-decoration: none;
+      padding: 4px 8px;
+      border-radius: 2px;
+    }
+    .sport-nav a:hover, .sport-nav a.active {
+      background-color: #333;
+      color: #fff;
+    }
+    h1 {
+      font-size: 20px;
+      margin: 0 0 10px 0;
+    }
+    .controls {
+      margin-bottom: 10px;
+      padding: 8px 10px;
+      background: #f4f4f4;
+      border: 1px solid #ccc;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    input[type="text"] {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 3px 6px;
+      border: 1px solid #999;
+      border-radius: 2px;
+    }
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 3px 10px;
+      cursor: pointer;
+      border: 1px solid #888;
+      background: #e9e9e9;
+      border-radius: 2px;
+    }
+    button:hover {
+      background: #dedede;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .status {
+      margin: 8px 0;
+      font-size: 12px;
+      color: #555;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 12px;
+    }
+    th, td {
+      border: 1px solid #ccc;
+      padding: 4px 7px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    th {
+      background: #e9e9e9;
+      cursor: pointer;
+      user-select: none;
+    }
+    th:hover {
+      background: #dcdcdc;
+    }
+    tr:nth-child(even) td {
+      background: #fafafa;
+    }
+    .num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-family: Consolas, Monaco, monospace;
+    }
+    .wrap {
+      white-space: normal;
+      max-width: 280px;
+    }
+    .muted {
+      color: #888;
+    }
+    a {
+      color: #0645ad;
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="sport-nav">
+      <a href="../../">Hub</a>
+      <a href="../../afl/">AFL</a>
+      <a href="../../nfl/">NFL</a>
+      <a href="../../nba/">NBA</a>
+      <a href="../../nhl/">NHL</a>
+      <a href="../../f1/">F1</a>
+      <a href="../" class="active">iNaturalist</a>
+    </div>
+  </header>
+
+  <h1>iNaturalist Species Rarity</h1>
+
+  <div class="controls">
+    <form id="userForm" style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+      <label for="username"><strong>Username:</strong></label>
+      <input id="username" type="text" value="kaidenwest" required>
+      <button id="loadBtn" type="submit">Load Species</button>
+    </form>
+    <button id="fetchObserversBtn" type="button" style="display:none;">
+      Fetch Observer Counts (Top 25)
+    </button>
+    <button id="stopObserversBtn" type="button" style="display:none;">
+      Stop
+    </button>
+  </div>
+
+  <div id="status" class="status">Ready.</div>
+
+  <table id="rarityTable">
+    <thead>
+      <tr>
+        <th data-key="rankIdx">#</th>
+        <th data-key="common" class="wrap">Common Name</th>
+        <th data-key="sci" class="wrap">Scientific Name</th>
+        <th data-key="rank">Rank</th>
+        <th data-key="userCount" class="num">Your Obs</th>
+        <th data-key="totalObs" class="num">Total Obs ▲</th>
+        <th data-key="otherObs" class="num">Other Obs</th>
+        <th data-key="otherObservers" class="num">Other Observers</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+<script>
+const API = "https://api.inaturalist.org/v1";
+const CACHE_KEY = "inat_observers_v1";
+const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+let speciesRows = [];
+let currentUsername = "kaidenwest";
+let sortKey = "totalObs";
+let sortAsc = true;
+let activeRunId = 0;
+let isFetchingObservers = false;
+
+const $ = (id) => document.getElementById(id);
+
+function loadCache() {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveCache(c) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(c));
+  } catch {}
+}
+
+function esc(str) {
+  return String(str ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function fetchUserSpecies(username, runId) {
+  const speciesList = [];
+  let page = 1;
+  const perPage = 500;
+
+  while (true) {
+    if (runId !== activeRunId) return null;
+    const url = new URL(`${API}/observations/species_counts`);
+    url.searchParams.set("user_login", username);
+    url.searchParams.set("verifiable", "true");
+    url.searchParams.set("per_page", String(perPage));
+    url.searchParams.set("page", String(page));
+
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`API returned ${res.status} for user "${username}"`);
+    const data = await res.json();
+    const results = data.results || [];
+    if (!results.length) break;
+
+    speciesList.push(...results);
+    $("status").textContent = `Fetched ${speciesList.length} / ${data.total_results} unique taxa for ${username}...`;
+    if (results.length < perPage || speciesList.length >= (data.total_results || 0)) break;
+
+    page++;
+    await sleep(400);
+  }
+  return speciesList;
+}
+
+function buildRows(speciesCounts) {
+  const cache = loadCache();
+  const now = Date.now();
+
+  return speciesCounts.map((item) => {
+    const t = item.taxon || {};
+    const userCount = item.count || 0;
+    const totalObs = t.observations_count ?? userCount;
+    const otherObs = Math.max(0, totalObs - userCount);
+
+    let otherObservers = null;
+    const cached = cache[t.id];
+    if (cached && (now - cached.ts) < CACHE_TTL_MS) {
+      otherObservers = Math.max(0, cached.totalObservers - 1);
+    }
+
+    return {
+      taxonId: t.id,
+      common: t.preferred_common_name || t.name || "",
+      sci: t.name || "",
+      rank: t.rank || "",
+      userCount,
+      totalObs,
+      otherObs,
+      otherObservers
+    };
+  });
+}
+
+function renderTable() {
+  const rows = speciesRows.slice();
+  rows.sort((a, b) => {
+    const av = a[sortKey];
+    const bv = b[sortKey];
+    if (av === null && bv === null) return 0;
+    if (av === null) return 1;
+    if (bv === null) return -1;
+    if (typeof av === "number" && typeof bv === "number") {
+      return sortAsc ? av - bv : bv - av;
+    }
+    return sortAsc
+      ? String(av).localeCompare(String(bv))
+      : String(bv).localeCompare(String(av));
+  });
+
+  const tbody = $("rarityTable").querySelector("tbody");
+  tbody.innerHTML = rows.map((r, idx) => `
+    <tr>
+      <td class="num muted">${idx + 1}</td>
+      <td class="wrap">
+        <a href="https://www.inaturalist.org/taxa/${r.taxonId}" target="_blank" rel="noopener">
+          ${esc(r.common)}
+        </a>
+      </td>
+      <td class="wrap"><i>${esc(r.sci)}</i></td>
+      <td>${esc(r.rank)}</td>
+      <td class="num">
+        <a href="https://www.inaturalist.org/observations?user_id=${encodeURIComponent(currentUsername)}&taxon_id=${r.taxonId}" target="_blank" rel="noopener">
+          ${r.userCount.toLocaleString()}
+        </a>
+      </td>
+      <td class="num">${r.totalObs.toLocaleString()}</td>
+      <td class="num">${r.otherObs.toLocaleString()}</td>
+      <td class="num">${r.otherObservers === null ? '<span class="muted">-</span>' : r.otherObservers.toLocaleString()}</td>
+    </tr>
+  `).join("");
+}
+
+function updateSortHeaders() {
+  document.querySelectorAll("#rarityTable th").forEach((th) => {
+    const label = th.textContent.replace(/ [▲▼]$/, "");
+    th.textContent = th.dataset.key === sortKey ? `${label} ${sortAsc ? "▲" : "▼"}` : label;
+  });
+}
+
+function updateObserverControls() {
+  const missing = speciesRows.filter((r) => r.otherObservers === null).length;
+  if (!speciesRows.length || missing === 0) {
+    $("fetchObserversBtn").style.display = "none";
+    $("stopObserversBtn").style.display = "none";
+    return;
+  }
+  $("fetchObserversBtn").style.display = isFetchingObservers ? "none" : "inline-block";
+  $("fetchObserversBtn").textContent = `Fetch Observer Counts (Next ${Math.min(25, missing)})`;
+  $("stopObserversBtn").style.display = isFetchingObservers ? "inline-block" : "none";
+}
+
+async function fetchObserverBatch(batchSize, runId) {
+  if (isFetchingObservers) return;
+  isFetchingObservers = true;
+  updateObserverControls();
+
+  const cache = loadCache();
+  // Target rarest totalObs taxa that don't have observer counts yet
+  const targets = speciesRows
+    .filter((r) => r.otherObservers === null)
+    .sort((a, b) => a.totalObs - b.totalObs)
+    .slice(0, batchSize);
+
+  let fetched = 0;
+  for (const item of targets) {
+    if (runId !== activeRunId || !isFetchingObservers) break;
+    const tid = item.taxonId;
+
+    $("status").textContent = `Fetching observer count (${fetched + 1}/${targets.length}): ${item.common || item.sci}...`;
+    try {
+      const res = await fetch(`${API}/observations/observers?taxon_id=${tid}&verifiable=true&per_page=1`);
+      if (res.status === 429) {
+        $("status").textContent = "Rate limited by iNat; paused.";
+        break;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        const totalObservers = data.total_results ?? 0;
+        cache[tid] = { totalObservers, ts: Date.now() };
+        saveCache(cache);
+
+        for (const r of speciesRows) {
+          if (r.taxonId === tid) {
+            r.otherObservers = Math.max(0, totalObservers - 1);
+          }
+        }
+        renderTable();
+      }
+    } catch (e) {
+      console.warn("Failed fetching observers for taxon", tid, e);
+    }
+
+    fetched++;
+    if (fetched < targets.length && isFetchingObservers) {
+      await sleep(1050);
+    }
+  }
+
+  isFetchingObservers = false;
+  updateObserverControls();
+  const remaining = speciesRows.filter((r) => r.otherObservers === null).length;
+  $("status").textContent = `Loaded ${speciesRows.length} unique taxa for ${currentUsername}.` +
+    (remaining ? ` (${remaining} taxa have uncounted observers)` : " (all observer counts loaded)");
+}
+
+async function loadUser(username) {
+  const runId = ++activeRunId;
+  isFetchingObservers = false;
+  currentUsername = username;
+  speciesRows = [];
+  updateObserverControls();
+  renderTable();
+
+  $("loadBtn").disabled = true;
+  try {
+    const counts = await fetchUserSpecies(username, runId);
+    if (!counts || runId !== activeRunId) return;
+
+    speciesRows = buildRows(counts);
+    renderTable();
+    updateObserverControls();
+
+    const cachedCount = speciesRows.filter((r) => r.otherObservers !== null).length;
+    $("status").textContent = `Loaded ${speciesRows.length} unique taxa for ${username} (${cachedCount} observer counts cached).`;
+  } catch (err) {
+    $("status").textContent = `Error: ${err.message}`;
+  } finally {
+    $("loadBtn").disabled = false;
+  }
+}
+
+document.querySelectorAll("#rarityTable th").forEach((th) => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.key;
+    if (!key || key === "rankIdx") return;
+    if (sortKey === key) {
+      sortAsc = !sortAsc;
+    } else {
+      sortKey = key;
+      sortAsc = true;
+    }
+    updateSortHeaders();
+    renderTable();
+  });
+});
+
+$("fetchObserversBtn").addEventListener("click", () => fetchObserverBatch(25, activeRunId));
+$("stopObserversBtn").addEventListener("click", () => {
+  isFetchingObservers = false;
+  updateObserverControls();
+  $("status").textContent = `Stopped observer count fetching.`;
+});
+
+$("userForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const u = $("username").value.trim();
+  if (u) loadUser(u);
+});
+
+loadUser("kaidenwest");
+</script>
+</body>
+</html>

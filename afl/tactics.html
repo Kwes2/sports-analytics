@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AFL Strategies & Tactics | AFL Reference</title>
+    <link rel="stylesheet" href="./styles.css?v=7">
+</head>
+<body>
+    <div id="aflHeader"></div>
+
+    <h1>Team Strategies &amp; Tactical Shifts</h1>
+    <p class="subtitle">Compiled from 2017–2026 vision play-by-play data. Compare deliberate Q4 "keepings-off" adjustments and full-match tempo across Winning, Close, and Trailing game states.</p>
+
+    <div class="filter-panel">
+        <div class="filter-row">
+            <div class="filter-group">
+                <label for="fromYear">From Season:</label>
+                <select id="fromYear"></select>
+            </div>
+            <div class="filter-group">
+                <label for="toYear">To Season:</label>
+                <select id="toYear"></select>
+            </div>
+            <div class="filter-group">
+                <button type="button" class="preset-btn" data-preset="latest">Latest</button>
+                <button type="button" class="preset-btn" data-preset="2025">2025</button>
+                <button type="button" class="preset-btn active" data-preset="last4">Last 4 Years</button>
+                <button type="button" class="preset-btn" data-preset="all">All (2017–2026)</button>
+            </div>
+            <button type="button" id="exportBtn" style="margin-left:auto;">Export CSV</button>
+        </div>
+    </div>
+
+    <div class="page-tabs">
+        <button type="button" class="page-tab active" id="tabQ4">Q4 Tactical Shifts (+4..+24 vs -24..-4)</button>
+        <button type="button" class="page-tab" id="tabGs">Full-Match Game States (WP Buckets)</button>
+    </div>
+
+    <div class="summary-strip" id="leagueSummary"></div>
+
+    <div class="status-bar">
+        <span id="statusText">Loading tactics dataset...</span>
+    </div>
+
+    <!-- Tab 1: Q4 Shifts -->
+    <div id="sectionQ4" class="table-wrap" style="max-height: 68vh;">
+        <table>
+            <thead id="q4Head"></thead>
+            <tbody id="q4Body"></tbody>
+        </table>
+    </div>
+
+    <!-- Tab 2: Full-Match Game States -->
+    <div id="sectionGs" class="table-wrap" style="max-height: 68vh; display:none;">
+        <table>
+            <thead id="gsHead"></thead>
+            <tbody id="gsBody"></tbody>
+        </table>
+    </div>
+
+    <script src="./shared.js?v=7"></script>
+    <script>
+    (function () {
+        AFL.renderNav("tactics");
+
+        const TOOLTIPS = new Map([
+            ["mk100Shift", { label: "Marks/100D Shift", category: "Keepings-Off Index", better: "neutral", tooltip: "Marks per 100 disposals while leading in Q4 minus while trailing in Q4. Positive = more chip-marking / clock control when ahead." }],
+            ["khShift", { label: "K:HB Shift", category: "Ball Movement", better: "neutral", tooltip: "Kick-to-handball ratio while leading in Q4 minus while trailing. Positive = slows game with kicks when ahead, speeds up with handballs when chasing." }],
+            ["mkaShift", { label: "Marks Alwd/m Shift", category: "Defensive Shell", better: "neutral", tooltip: "Opposition marks allowed per minute when leading vs trailing. High values while leading suggest a prevent/zone shell conceding uncontested marks." }],
+            ["chW", { label: "Chain Length (Win)", category: "Possession Chains", better: "neutral", tooltip: "Average team disposals per uninterrupted possession chain while Win Prob > 65%." }],
+            ["chL", { label: "Chain Length (Trail)", category: "Possession Chains", better: "neutral", tooltip: "Average team disposals per uninterrupted possession chain while Win Prob < 35%." }],
+        ]);
+
+        let payload = null;
+        let activeTab = "q4";
+        let q4SortKey = "mk100Shift", q4SortDir = "desc";
+        let gsSortKey = "mkAlwW", gsSortDir = "desc";
+        let lastQ4Rows = [], lastGsRows = [];
+
+        const els = {
+            fromYear: document.getElementById("fromYear"),
+            toYear: document.getElementById("toYear"),
+            tabQ4: document.getElementById("tabQ4"),
+            tabGs: document.getElementById("tabGs"),
+            sectionQ4: document.getElementById("sectionQ4"),
+            sectionGs: document.getElementById("sectionGs"),
+            leagueSummary: document.getElementById("leagueSummary"),
+            statusText: document.getElementById("statusText"),
+            q4Head: document.getElementById("q4Head"),
+            q4Body: document.getElementById("q4Body"),
+            gsHead: document.getElementById("gsHead"),
+            gsBody: document.getElementById("gsBody"),
+            exportBtn: document.getElementById("exportBtn"),
+        };
+
+        function addInto(dst, src) {
+            for (const [k, v] of Object.entries(src)) {
+                dst[k] = (dst[k] || 0) + v;
+            }
+        }
+
+        function aggregateSpan() {
+            const y1 = Number(els.fromYear.value);
+            const y2 = Number(els.toYear.value);
+            const lo = Math.min(y1, y2), hi = Math.max(y1, y2);
+            const years = payload.seasons.filter(y => y >= lo && y <= hi);
+
+            const byTeam = new Map();
+            for (const yr of years) {
+                const yrData = payload.data[String(yr)] || {};
+                for (const [team, tObj] of Object.entries(yrData)) {
+                    if (!byTeam.has(team)) {
+                        byTeam.set(team, {
+                            team, gp: 0,
+                            gs: { win: {}, close: {}, lose: {} },
+                            q4: { lead: {}, trail: {} },
+                        });
+                    }
+                    const dst = byTeam.get(team);
+                    dst.gp += tObj.gp || 0;
+                    for (const k of ["win", "close", "lose"]) addInto(dst.gs[k], tObj.gs[k] || {});
+                    for (const k of ["lead", "trail"]) addInto(dst.q4[k], tObj.q4[k] || {});
+                }
+            }
+            return { years, teams: [...byTeam.values()] };
+        }
+
+        function safeDiv(a, b, mult = 1) {
+            return b > 0 ? (a / b) * mult : null;
+        }
+
+        function fmt(v, dec = 1, plus = false) {
+            if (v === null || v === undefined || Number.isNaN(v)) return "&mdash;";
+            const s = Number(v).toFixed(dec);
+            return (plus && v > 0) ? "+" + s : s;
+        }
+
+        function render() {
+            const { years, teams } = aggregateSpan();
+            if (activeTab === "q4") renderQ4(years, teams);
+            else renderGs(years, teams);
+        }
+
+        function renderQ4(years, teams) {
+            const rows = teams.map(t => {
+                const l = t.q4.lead, tr = t.q4.trail;
+                const mk100L = safeDiv(l.mk, l.disp, 100);
+                const mk100T = safeDiv(tr.mk, tr.disp, 100);
+                const khL = safeDiv(l.k, l.hb);
+                const khT = safeDiv(tr.k, tr.hb);
+                const upL = safeDiv(l.up, (l.up || 0) + (l.cp || 0), 100);
+                const upT = safeDiv(tr.up, (tr.up || 0) + (tr.cp || 0), 100);
+                const dpmL = safeDiv(l.disp, l.mins);
+                const dpmT = safeDiv(tr.disp, tr.mins);
+                const deL = safeDiv(l.eff_disp, l.disp, 100);
+                const deT = safeDiv(tr.eff_disp, tr.disp, 100);
+                const mkaL = safeDiv(l.mk_alw, l.mins);
+                const mkaT = safeDiv(tr.mk_alw, tr.mins);
+                return {
+                    team: t.team, gp: t.gp,
+                    minL: l.mins || 0, minT: tr.mins || 0,
+                    mk100L, mk100T, mk100Shift: (mk100L !== null && mk100T !== null) ? mk100L - mk100T : null,
+                    khL, khT, khShift: (khL !== null && khT !== null) ? khL - khT : null,
+                    upL, upT, dpmL, dpmT, deL, deT,
+                    mkaL, mkaT, mkaShift: (mkaL !== null && mkaT !== null) ? mkaL - mkaT : null,
+                };
+            });
+
+            const mean = fn => {
+                const vals = rows.map(fn).filter(v => v !== null);
+                return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+            };
+            els.leagueSummary.innerHTML = `
+                <div class="summary-stat"><div class="ss-label">Marks/100D (Q4 Lead)</div><div class="ss-val">${fmt(mean(r => r.mk100L), 1)}</div></div>
+                <div class="summary-stat"><div class="ss-label">Marks/100D (Q4 Trail)</div><div class="ss-val">${fmt(mean(r => r.mk100T), 1)}</div></div>
+                <div class="summary-stat"><div class="ss-label">Avg Keepings-Off Shift</div><div class="ss-val">${fmt(mean(r => r.mk100Shift), 1, true)}</div></div>
+                <div class="summary-stat"><div class="ss-label">K:HB Ratio (Q4 Lead)</div><div class="ss-val">${fmt(mean(r => r.khL), 2)}</div></div>
+                <div class="summary-stat"><div class="ss-label">K:HB Ratio (Q4 Trail)</div><div class="ss-val">${fmt(mean(r => r.khT), 2)}</div></div>
+                <div class="summary-stat"><div class="ss-label">Avg K:HB Shift</div><div class="ss-val">${fmt(mean(r => r.khShift), 2, true)}</div></div>
+            `;
+
+            const cols = [
+                { key: "team", label: "Club", left: true, sticky: true, type: "str" },
+                { key: "minL", label: "Min Lead", dec: 0 },
+                { key: "minT", label: "Min Trail", dec: 0 },
+                { key: "mk100L", label: "Mk/100D Lead", dec: 1, div: true },
+                { key: "mk100T", label: "Mk/100D Trail", dec: 1 },
+                { key: "mk100Shift", label: "Mk Shift", dec: 1, plus: true, colorShift: true },
+                { key: "khL", label: "K:HB Lead", dec: 2, div: true },
+                { key: "khT", label: "K:HB Trail", dec: 2 },
+                { key: "khShift", label: "K:HB Shift", dec: 2, plus: true, colorShift: true },
+                { key: "upL", label: "UP% Lead", dec: 1, div: true },
+                { key: "upT", label: "UP% Trail", dec: 1 },
+                { key: "dpmL", label: "Disp/m Lead", dec: 2, div: true },
+                { key: "dpmT", label: "Disp/m Trail", dec: 2 },
+                { key: "deL", label: "DE% Lead", dec: 1, div: true },
+                { key: "deT", label: "DE% Trail", dec: 1 },
+                { key: "mkaL", label: "MksAlw/m Lead", dec: 2, div: true },
+                { key: "mkaT", label: "MksAlw/m Trail", dec: 2 },
+                { key: "mkaShift", label: "MksAlw Shift", dec: 2, plus: true },
+            ];
+
+            els.q4Head.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const isSort = c.key === q4SortKey;
+                const arrow = isSort ? (q4SortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                const cls = [c.left ? "left" : "", c.sticky ? "sticky-col" : "", c.div ? "section-divider" : "", isSort ? "sorted" : ""].filter(Boolean).join(" ");
+                return `<th class="${cls}" data-k="${c.key}" data-key="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+            AFL.bindTooltipEvents(els.q4Head, TOOLTIPS);
+
+            els.q4Head.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    const def = cols.find(c => c.key === k);
+                    if (q4SortKey === k) q4SortDir = q4SortDir === "desc" ? "asc" : "desc";
+                    else { q4SortKey = k; q4SortDir = def.type === "str" ? "asc" : "desc"; }
+                    render();
+                });
+            });
+
+            const sDef = cols.find(c => c.key === q4SortKey);
+            rows.sort((a, b) => {
+                const va = a[q4SortKey], vb = b[q4SortKey];
+                if (va === null || va === undefined) return 1;
+                if (vb === null || vb === undefined) return -1;
+                const cmp = sDef.type === "str" ? String(va).localeCompare(String(vb)) : (va - vb);
+                return q4SortDir === "asc" ? cmp : -cmp;
+            });
+            lastQ4Rows = rows;
+
+            els.q4Body.innerHTML = rows.map(r => `<tr>${cols.map(c => {
+                const v = r[c.key];
+                const cls = [
+                    c.left ? "left" : "",
+                    c.sticky ? "sticky-col" : "",
+                    c.div ? "section-divider" : "",
+                    (c.colorShift && v > 0) ? "diff-pos" : ((c.colorShift && v < 0) ? "diff-neg" : ""),
+                ].filter(Boolean).join(" ");
+                if (c.type === "str") return `<td class="${cls}"><b>${AFL.escapeHtml(v)}</b></td>`;
+                return `<td class="${cls}">${fmt(v, c.dec, c.plus)}</td>`;
+            }).join("")}</tr>`).join("");
+
+            els.statusText.textContent = `Q4 close-ish margins (+4..+24 vs -24..-4) across ${years.length} season(s): ${years[0]}–${years[years.length - 1]}.`;
+        }
+
+        function renderGs(years, teams) {
+            const rows = teams.map(t => {
+                const w = t.gs.win, c = t.gs.close, l = t.gs.lose;
+                return {
+                    team: t.team,
+                    minW: w.mins || 0, minC: c.mins || 0, minL: l.mins || 0,
+                    dpmW: safeDiv(w.disp, w.mins), dpmC: safeDiv(c.disp, c.mins), dpmL: safeDiv(l.disp, l.mins),
+                    mkW: safeDiv(w.mk, w.mins), mkL: safeDiv(l.mk, l.mins),
+                    mkAlwW: safeDiv(w.mk_alw, w.mins), mkAlwL: safeDiv(l.mk_alw, l.mins),
+                    khW: safeDiv(w.k, w.hb), khL: safeDiv(l.k, l.hb),
+                    chW: safeDiv(w.chain_disp, w.chains), chL: safeDiv(l.chain_disp, l.chains),
+                    deW: safeDiv(w.eff_disp, w.disp, 100), deL: safeDiv(l.eff_disp, l.disp, 100),
+                    toW: safeDiv(w.to, w.mins), toL: safeDiv(l.to, l.mins),
+                    clrW: safeDiv(w.clr, w.mins), clrL: safeDiv(l.clr, l.mins),
+                };
+            });
+
+            const mean = fn => {
+                const vals = rows.map(fn).filter(v => v !== null);
+                return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+            };
+            els.leagueSummary.innerHTML = `
+                <div class="summary-stat"><div class="ss-label">Disp/min (Win / Close / Trail)</div><div class="ss-val" style="font-size:13px;">${fmt(mean(r => r.dpmW), 2)} / ${fmt(mean(r => r.dpmC), 2)} / ${fmt(mean(r => r.dpmL), 2)}</div></div>
+                <div class="summary-stat"><div class="ss-label">Marks/min (Win vs Trail)</div><div class="ss-val">${fmt(mean(r => r.mkW), 2)} vs ${fmt(mean(r => r.mkL), 2)}</div></div>
+                <div class="summary-stat"><div class="ss-label">Mks Alwd/min (Win vs Trail)</div><div class="ss-val">${fmt(mean(r => r.mkAlwW), 2)} vs ${fmt(mean(r => r.mkAlwL), 2)}</div></div>
+                <div class="summary-stat"><div class="ss-label">Chain Len (Win vs Trail)</div><div class="ss-val">${fmt(mean(r => r.chW), 2)} vs ${fmt(mean(r => r.chL), 2)}</div></div>
+                <div class="summary-stat"><div class="ss-label">DE% (Win vs Trail)</div><div class="ss-val">${fmt(mean(r => r.deW), 1)}% vs ${fmt(mean(r => r.deL), 1)}%</div></div>
+                <div class="summary-stat"><div class="ss-label">K:HB (Win vs Trail)</div><div class="ss-val">${fmt(mean(r => r.khW), 2)} vs ${fmt(mean(r => r.khL), 2)}</div></div>
+            `;
+
+            const cols = [
+                { key: "team", label: "Club", left: true, sticky: true, type: "str" },
+                { key: "minW", label: "Min W", dec: 0 },
+                { key: "minC", label: "Min C", dec: 0 },
+                { key: "minL", label: "Min L", dec: 0 },
+                { key: "dpmW", label: "Disp/m W", dec: 2, div: true },
+                { key: "dpmC", label: "Disp/m C", dec: 2 },
+                { key: "dpmL", label: "Disp/m L", dec: 2 },
+                { key: "mkW", label: "Mk/m W", dec: 2, div: true },
+                { key: "mkL", label: "Mk/m L", dec: 2 },
+                { key: "mkAlwW", label: "MksAlw/m W", dec: 2, div: true },
+                { key: "mkAlwL", label: "MksAlw/m L", dec: 2 },
+                { key: "khW", label: "K:HB W", dec: 2, div: true },
+                { key: "khL", label: "K:HB L", dec: 2 },
+                { key: "chW", label: "Chain W", dec: 2, div: true },
+                { key: "chL", label: "Chain L", dec: 2 },
+                { key: "deW", label: "DE% W", dec: 1, div: true },
+                { key: "deL", label: "DE% L", dec: 1 },
+                { key: "toW", label: "TO/m W", dec: 2, div: true },
+                { key: "toL", label: "TO/m L", dec: 2 },
+                { key: "clrW", label: "Clr/m W", dec: 2, div: true },
+                { key: "clrL", label: "Clr/m L", dec: 2 },
+            ];
+
+            els.gsHead.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const isSort = c.key === gsSortKey;
+                const arrow = isSort ? (gsSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                const cls = [c.left ? "left" : "", c.sticky ? "sticky-col" : "", c.div ? "section-divider" : "", isSort ? "sorted" : ""].filter(Boolean).join(" ");
+                return `<th class="${cls}" data-k="${c.key}" data-key="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+            AFL.bindTooltipEvents(els.gsHead, TOOLTIPS);
+
+            els.gsHead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    const def = cols.find(c => c.key === k);
+                    if (gsSortKey === k) gsSortDir = gsSortDir === "desc" ? "asc" : "desc";
+                    else { gsSortKey = k; gsSortDir = def.type === "str" ? "asc" : "desc"; }
+                    render();
+                });
+            });
+
+            const sDef = cols.find(c => c.key === gsSortKey);
+            rows.sort((a, b) => {
+                const va = a[gsSortKey], vb = b[gsSortKey];
+                if (va === null || va === undefined) return 1;
+                if (vb === null || vb === undefined) return -1;
+                const cmp = sDef.type === "str" ? String(va).localeCompare(String(vb)) : (va - vb);
+                return gsSortDir === "asc" ? cmp : -cmp;
+            });
+            lastGsRows = rows;
+
+            els.gsBody.innerHTML = rows.map(r => `<tr>${cols.map(c => {
+                const v = r[c.key];
+                const cls = [c.left ? "left" : "", c.sticky ? "sticky-col" : "", c.div ? "section-divider" : ""].filter(Boolean).join(" ");
+                if (c.type === "str") return `<td class="${cls}"><b>${AFL.escapeHtml(v)}</b></td>`;
+                return `<td class="${cls}">${fmt(v, c.dec)}</td>`;
+            }).join("")}</tr>`).join("");
+
+            els.statusText.textContent = `Full-match Live WP buckets (W > 65% | C 35–65% | L < 35%) across ${years.length} season(s): ${years[0]}–${years[years.length - 1]}.`;
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+            const isQ4 = tab === "q4";
+            els.tabQ4.classList.toggle("active", isQ4);
+            els.tabGs.classList.toggle("active", !isQ4);
+            els.sectionQ4.style.display = isQ4 ? "block" : "none";
+            els.sectionGs.style.display = isQ4 ? "none" : "block";
+            render();
+        }
+
+        async function boot() {
+            if (AFL.getComp() === "aflw") {
+                els.statusText.textContent = "Play-by-play tactics data is currently compiled for AFLM only (2017–2026). Switch League to AFLM above.";
+                return;
+            }
+            const res = await fetch("./data/web/tactics.json", { cache: "no-store" });
+            if (!res.ok) {
+                els.statusText.textContent = "Could not load tactics.json. Run afl/scripts/build_tactics_data.py first.";
+                return;
+            }
+            payload = await res.json();
+            const seasons = payload.seasons;
+            const maxY = seasons[seasons.length - 1];
+            const minY = seasons[0];
+
+            seasons.forEach(y => {
+                els.fromYear.add(new Option(y, y, y === Math.max(minY, maxY - 3), y === Math.max(minY, maxY - 3)));
+                els.toYear.add(new Option(y, y, y === maxY, y === maxY));
+            });
+
+            document.querySelectorAll(".preset-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    const p = btn.dataset.preset;
+                    if (p === "latest") { els.fromYear.value = maxY; els.toYear.value = maxY; }
+                    else if (p === "2025") { els.fromYear.value = 2025; els.toYear.value = 2025; }
+                    else if (p === "last4") { els.fromYear.value = Math.max(minY, maxY - 3); els.toYear.value = maxY; }
+                    else { els.fromYear.value = minY; els.toYear.value = maxY; }
+                    render();
+                });
+            });
+
+            els.fromYear.addEventListener("change", render);
+            els.toYear.addEventListener("change", render);
+            els.tabQ4.addEventListener("click", () => switchTab("q4"));
+            els.tabGs.addEventListener("click", () => switchTab("gs"));
+
+            els.exportBtn.addEventListener("click", () => {
+                const span = `${els.fromYear.value}_${els.toYear.value}`;
+                if (activeTab === "q4") {
+                    const headers = ["Club","Min_Lead","Min_Trail","Mk100D_Lead","Mk100D_Trail","Mk_Shift","KHB_Lead","KHB_Trail","KHB_Shift","UP_Pct_Lead","UP_Pct_Trail","Disp_m_Lead","Disp_m_Trail","DE_Pct_Lead","DE_Pct_Trail","MksAlw_m_Lead","MksAlw_m_Trail","MksAlw_Shift"];
+                    const rows = lastQ4Rows.map(r => [
+                        r.team, Math.round(r.minL), Math.round(r.minT),
+                        r.mk100L?.toFixed(1) ?? "", r.mk100T?.toFixed(1) ?? "", r.mk100Shift?.toFixed(1) ?? "",
+                        r.khL?.toFixed(2) ?? "", r.khT?.toFixed(2) ?? "", r.khShift?.toFixed(2) ?? "",
+                        r.upL?.toFixed(1) ?? "", r.upT?.toFixed(1) ?? "",
+                        r.dpmL?.toFixed(2) ?? "", r.dpmT?.toFixed(2) ?? "",
+                        r.deL?.toFixed(1) ?? "", r.deT?.toFixed(1) ?? "",
+                        r.mkaL?.toFixed(2) ?? "", r.mkaT?.toFixed(2) ?? "", r.mkaShift?.toFixed(2) ?? "",
+                    ]);
+                    AFL.downloadCsv(`afl_q4_tactics_${span}.csv`, headers, rows);
+                } else {
+                    const headers = ["Club","Min_W","Min_C","Min_L","Disp_m_W","Disp_m_C","Disp_m_L","Mk_m_W","Mk_m_L","MksAlw_m_W","MksAlw_m_L","KHB_W","KHB_L","Chain_W","Chain_L","DE_Pct_W","DE_Pct_L","TO_m_W","TO_m_L","Clr_m_W","Clr_m_L"];
+                    const rows = lastGsRows.map(r => [
+                        r.team, Math.round(r.minW), Math.round(r.minC), Math.round(r.minL),
+                        r.dpmW?.toFixed(2) ?? "", r.dpmC?.toFixed(2) ?? "", r.dpmL?.toFixed(2) ?? "",
+                        r.mkW?.toFixed(2) ?? "", r.mkL?.toFixed(2) ?? "",
+                        r.mkAlwW?.toFixed(2) ?? "", r.mkAlwL?.toFixed(2) ?? "",
+                        r.khW?.toFixed(2) ?? "", r.khL?.toFixed(2) ?? "",
+                        r.chW?.toFixed(2) ?? "", r.chL?.toFixed(2) ?? "",
+                        r.deW?.toFixed(1) ?? "", r.deL?.toFixed(1) ?? "",
+                        r.toW?.toFixed(2) ?? "", r.toL?.toFixed(2) ?? "",
+                        r.clrW?.toFixed(2) ?? "", r.clrL?.toFixed(2) ?? "",
+                    ]);
+                    AFL.downloadCsv(`afl_gamestate_tactics_${span}.csv`, headers, rows);
+                }
+            });
+
+            render();
+        }
+        boot();
+    })();
+    </script>
+</body>
+</html>

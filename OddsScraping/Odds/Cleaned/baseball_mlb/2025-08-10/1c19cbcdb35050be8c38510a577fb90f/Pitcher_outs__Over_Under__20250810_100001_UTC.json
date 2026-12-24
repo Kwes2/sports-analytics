@@ -1,0 +1,82 @@
+{
+    "id": "1c19cbcdb35050be8c38510a577fb90f",
+    "sport_key": "baseball_mlb",
+    "sport_title": "MLB",
+    "commence_time": "2025-08-10T18:11:00Z",
+    "home_team": "Chicago White Sox",
+    "away_team": "Cleveland Guardians",
+    "bookmakers": [
+        {
+            "key": "draftkings",
+            "title": "DraftKings",
+            "markets": [
+                {
+                    "key": "pitcher_outs",
+                    "last_update": "2025-08-10T10:00:00Z",
+                    "outcomes": [
+                        {
+                            "name": "Over",
+                            "description": "Slade Cecconi",
+                            "price": 1.61,
+                            "point": 17.5
+                        },
+                        {
+                            "name": "Under",
+                            "description": "Slade Cecconi",
+                            "price": 2.25,
+                            "point": 17.5
+                        },
+                        {
+                            "name": "Over",
+                            "description": "Davis Martin",
+                            "price": 2.0,
+                            "point": 17.5
+                        },
+                        {
+                            "name": "Under",
+                            "description": "Davis Martin",
+                            "price": 1.77,
+                            "point": 17.5
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "key": "bovada",
+            "title": "Bovada",
+            "markets": [
+                {
+                    "key": "pitcher_outs",
+                    "last_update": "2025-08-10T09:59:40Z",
+                    "outcomes": [
+                        {
+                            "name": "Over",
+                            "description": "Davis Martin",
+                            "price": 1.91,
+                            "point": 17.5
+                        },
+                        {
+                            "name": "Under",
+                            "description": "Davis Martin",
+                            "price": 1.77,
+                            "point": 17.5
+                        },
+                        {
+                            "name": "Over",
+                            "description": "Slade Cecconi",
+                            "price": 1.53,
+                            "point": 17.5
+                        },
+                        {
+                            "name": "Under",
+                            "description": "Slade Cecconi",
+                            "price": 2.45,
+                            "point": 17.5
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

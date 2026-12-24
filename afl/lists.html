@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AFL Team Lists & Squad Profiles | AFL Reference</title>
+    <link rel="stylesheet" href="./styles.css?v=7">
+</head>
+<body>
+    <div id="aflHeader"></div>
+
+    <h1>Team Lists &amp; Squad Profiles</h1>
+    <p class="subtitle">Browse club squads by season (players with at least 1 match appearance), draft pedigree, age/height profiles, and compare all clubs side-by-side.</p>
+
+    <div class="filter-panel">
+        <div class="filter-row">
+            <div class="filter-group">
+                <label for="seasonSel">Season:</label>
+                <select id="seasonSel"></select>
+            </div>
+            <div class="filter-group" id="teamSelectGroup">
+                <label for="teamSel">Club:</label>
+                <select id="teamSel"></select>
+            </div>
+            <div class="filter-group" id="posFilterGroup">
+                <label for="posSel">Position:</label>
+                <select id="posSel"><option value="ALL">All Positions</option></select>
+            </div>
+            <div class="filter-group" id="searchGroup">
+                <label for="playerSearch">Player:</label>
+                <input type="text" id="playerSearch" class="quick-search-input" placeholder="Quick filter...">
+            </div>
+            <button type="button" id="exportBtn">Export CSV</button>
+        </div>
+    </div>
+
+    <div class="page-tabs">
+        <button type="button" class="page-tab active" id="tabClub">Club Roster</button>
+        <button type="button" class="page-tab" id="tabLeague">All-Club Comparison</button>
+    </div>
+
+    <!-- Tab 1: Club Roster -->
+    <div id="sectionClub">
+        <div class="summary-strip" id="clubSummary"></div>
+        <div class="status-bar">
+            <span id="clubStatus">Loading...</span>
+        </div>
+        <div class="table-wrap" style="max-height: 66vh;">
+            <table>
+                <thead id="rosterHead"></thead>
+                <tbody id="rosterBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Tab 2: All-Club Comparison -->
+    <div id="sectionLeague" style="display:none;">
+        <div class="status-bar">
+            <span id="leagueStatus">Loading...</span>
+        </div>
+        <div class="table-wrap" style="max-height: 70vh;">
+            <table>
+                <thead id="leagueHead"></thead>
+                <tbody id="leagueBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script src="./shared.js?v=7"></script>
+    <script>
+    (function () {
+        AFL.renderNav("lists");
+
+        let meta = null, players = [];
+        let activeTab = "club";
+        let currentYear = null;
+        let seasonRosters = new Map(); // teamIdx -> [rosterEntry]
+
+        let rosterSortKey = "gp", rosterSortDir = "desc";
+        let leagueSortKey = "avgAge", leagueSortDir = "desc";
+        let lastClubRows = [], lastLeagueRows = [];
+
+        const els = {
+            seasonSel: document.getElementById("seasonSel"),
+            teamSel: document.getElementById("teamSel"),
+            posSel: document.getElementById("posSel"),
+            playerSearch: document.getElementById("playerSearch"),
+            teamSelectGroup: document.getElementById("teamSelectGroup"),
+            posFilterGroup: document.getElementById("posFilterGroup"),
+            searchGroup: document.getElementById("searchGroup"),
+            tabClub: document.getElementById("tabClub"),
+            tabLeague: document.getElementById("tabLeague"),
+            sectionClub: document.getElementById("sectionClub"),
+            sectionLeague: document.getElementById("sectionLeague"),
+            clubSummary: document.getElementById("clubSummary"),
+            clubStatus: document.getElementById("clubStatus"),
+            rosterHead: document.getElementById("rosterHead"),
+            rosterBody: document.getElementById("rosterBody"),
+            leagueStatus: document.getElementById("leagueStatus"),
+            leagueHead: document.getElementById("leagueHead"),
+            leagueBody: document.getElementById("leagueBody"),
+            exportBtn: document.getElementById("exportBtn"),
+        };
+
+        function switchTab(tab) {
+            activeTab = tab;
+            const isClub = tab === "club";
+            els.tabClub.classList.toggle("active", isClub);
+            els.tabLeague.classList.toggle("active", !isClub);
+            els.sectionClub.style.display = isClub ? "block" : "none";
+            els.sectionLeague.style.display = isClub ? "none" : "block";
+            els.teamSelectGroup.style.display = isClub ? "flex" : "none";
+            els.posFilterGroup.style.display = isClub ? "flex" : "none";
+            els.searchGroup.style.display = isClub ? "flex" : "none";
+            if (isClub) renderClub();
+            else renderLeague();
+        }
+
+        function avg(nums) {
+            const valid = nums.filter(x => x !== null && x !== undefined && !Number.isNaN(x));
+            if (!valid.length) return null;
+            return valid.reduce((a, b) => a + b, 0) / valid.length;
+        }
+
+        async function loadSeason() {
+            currentYear = Number(els.seasonSel.value);
+            els.clubStatus.textContent = `Loading ${currentYear} squads...`;
+            els.leagueStatus.textContent = `Loading ${currentYear} squads...`;
+
+            const stats = await AFL.loadSeasonStats(currentYear);
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
+            const togIdx = AFL.STAT_OFFSET + statKeys.indexOf("tog");
+            const refDate = currentYear === meta.default_season ? meta.max_date : `${currentYear}-09-30`;
+
+            // Map: teamIdx -> Map(pIdx -> { gp, togSum, togCnt, lastDate })
+            const byTeam = new Map();
+            for (let i = 0; i < stats.length; i++) {
+                const r = stats[i];
+                const tIdx = r[3], pIdx = r[0];
+                if (tIdx < 0) continue;
+                if (!byTeam.has(tIdx)) byTeam.set(tIdx, new Map());
+                const tMap = byTeam.get(tIdx);
+                let e = tMap.get(pIdx);
+                if (!e) {
+                    e = { gp: 0, togSum: 0, togCnt: 0 };
+                    tMap.set(pIdx, e);
+                }
+                const tog = r[togIdx];
+                if (tog !== null && tog !== undefined && tog > 0) {
+                    e.gp++;
+                    e.togSum += tog;
+                    e.togCnt++;
+                }
+            }
+
+            seasonRosters = new Map();
+            for (const [tIdx, tMap] of byTeam.entries()) {
+                const list = [];
+                for (const [pIdx, e] of tMap.entries()) {
+                    if (e.gp === 0) continue;
+                    const p = players[pIdx];
+                    const age = AFL.calcAge(p[5], refDate);
+                    list.push({
+                        pid: p[0],
+                        name: p[1],
+                        pos: p[2] || "",
+                        jumper: p[3],
+                        captain: p[4] || "No",
+                        dob: p[5] || "",
+                        age: age !== null ? Number(age.toFixed(1)) : null,
+                        height: p[6],
+                        draftYr: p[7],
+                        draftType: p[8] || "",
+                        draftPick: p[9],
+                        debutYr: p[10],
+                        isDebutant: p[10] === currentYear,
+                        recruited: p[11] || "",
+                        gp: e.gp,
+                        avgTog: e.togCnt > 0 ? e.togSum / e.togCnt : null,
+                    });
+                }
+                seasonRosters.set(tIdx, list);
+            }
+
+            // Populate club selector for teams active this season
+            const prevTeam = els.teamSel.value;
+            const activeTeamIdxs = [...seasonRosters.keys()].sort((a, b) =>
+                (meta.teams[a] || "").localeCompare(meta.teams[b] || "")
+            );
+            els.teamSel.innerHTML = "";
+            activeTeamIdxs.forEach(tIdx => els.teamSel.add(new Option(meta.teams[tIdx], tIdx)));
+            if (prevTeam && activeTeamIdxs.includes(Number(prevTeam))) {
+                els.teamSel.value = prevTeam;
+            }
+
+            if (activeTab === "club") renderClub();
+            else renderLeague();
+        }
+
+        function renderClub() {
+            const tIdx = Number(els.teamSel.value);
+            const rawList = seasonRosters.get(tIdx) || [];
+            const posFilter = els.posSel.value;
+            const search = els.playerSearch.value.trim().toLowerCase();
+
+            // Summary KPIs over full club list (not affected by search)
+            const avgAge = avg(rawList.map(x => x.age));
+            const avgHeight = avg(rawList.map(x => x.height));
+            const avgGp = avg(rawList.map(x => x.gp));
+            const debutants = rawList.filter(x => x.isDebutant).length;
+            const aged = rawList.filter(x => x.age !== null).sort((a, b) => a.age - b.age);
+            const youngest = aged.length ? `${aged[0].name} (${aged[0].age})` : "—";
+            const oldest = aged.length ? `${aged[aged.length - 1].name} (${aged[aged.length - 1].age})` : "—";
+            const top10 = rawList.filter(x => x.draftPick !== null && x.draftPick <= 10).length;
+
+            els.clubSummary.innerHTML = `
+                <div class="summary-stat"><div class="ss-label">Players Used</div><div class="ss-val">${rawList.length}</div></div>
+                <div class="summary-stat"><div class="ss-label">Avg Age</div><div class="ss-val">${avgAge !== null ? avgAge.toFixed(1) + " yrs" : "—"}</div></div>
+                <div class="summary-stat"><div class="ss-label">Avg Height</div><div class="ss-val">${avgHeight !== null ? avgHeight.toFixed(1) + " cm" : "—"}</div></div>
+                <div class="summary-stat"><div class="ss-label">Avg Games (${currentYear})</div><div class="ss-val">${avgGp !== null ? avgGp.toFixed(1) : "—"}</div></div>
+                <div class="summary-stat"><div class="ss-label">Debutants</div><div class="ss-val">${debutants}</div></div>
+                <div class="summary-stat"><div class="ss-label">Top-10 Picks</div><div class="ss-val">${top10}</div></div>
+                <div class="summary-stat"><div class="ss-label">Youngest</div><div class="ss-val" style="font-size:12px;">${AFL.escapeHtml(youngest)}</div></div>
+                <div class="summary-stat"><div class="ss-label">Oldest</div><div class="ss-val" style="font-size:12px;">${AFL.escapeHtml(oldest)}</div></div>
+            `;
+
+            const filtered = rawList.filter(x => {
+                if (posFilter !== "ALL" && x.pos !== posFilter) return false;
+                if (search && !x.name.toLowerCase().includes(search)) return false;
+                return true;
+            });
+
+            const cols = [
+                { key: "jumper", label: "#", align: "right", type: "num" },
+                { key: "name", label: "Player", align: "left", type: "str", sticky: true },
+                { key: "pos", label: "Position", align: "left", type: "str" },
+                { key: "gp", label: `${currentYear} GP`, align: "right", type: "num" },
+                { key: "avgTog", label: "Avg TOG%", align: "right", type: "num" },
+                { key: "age", label: "Age", align: "right", type: "num" },
+                { key: "height", label: "Height (cm)", align: "right", type: "num" },
+                { key: "debutYr", label: "Debut", align: "right", type: "num" },
+                { key: "draftYr", label: "Draft Yr", align: "right", type: "num" },
+                { key: "draftPick", label: "Draft Pick", align: "right", type: "num" },
+                { key: "draftType", label: "Draft Type", align: "left", type: "str" },
+                { key: "recruited", label: "Recruited From", align: "left", type: "str" },
+                { key: "captain", label: "Capt", align: "left", type: "str" },
+            ];
+
+            els.rosterHead.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const isSort = c.key === rosterSortKey;
+                const arrow = isSort ? (rosterSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                const cls = [c.align === "left" ? "left" : "", c.sticky ? "sticky-col" : "", isSort ? "sorted" : ""].filter(Boolean).join(" ");
+                return `<th class="${cls}" data-k="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+
+            els.rosterHead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    const def = cols.find(c => c.key === k);
+                    if (rosterSortKey === k) rosterSortDir = rosterSortDir === "desc" ? "asc" : "desc";
+                    else {
+                        rosterSortKey = k;
+                        rosterSortDir = (def.type === "str" || k === "jumper" || k === "draftPick") ? "asc" : "desc";
+                    }
+                    renderClub();
+                });
+            });
+
+            const sDef = cols.find(c => c.key === rosterSortKey);
+            filtered.sort((a, b) => {
+                const va = a[rosterSortKey], vb = b[rosterSortKey];
+                if (va === null || va === undefined || va === "") return 1;
+                if (vb === null || vb === undefined || vb === "") return -1;
+                const cmp = sDef.type === "str" ? String(va).localeCompare(String(vb)) : (Number(va) - Number(vb));
+                return rosterSortDir === "asc" ? cmp : -cmp;
+            });
+            lastClubRows = filtered;
+
+            const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
+            els.rosterBody.innerHTML = filtered.map(x => `<tr>
+                <td>${x.jumper ?? "&mdash;"}</td>
+                <td class="left player-cell sticky-col"><a href="./player.html?id=${encodeURIComponent(x.pid)}${compQ}">${AFL.escapeHtml(x.name)}</a>${x.isDebutant ? ' <span style="color:#137333; font-size:10px; font-weight:bold;">[DEBUT]</span>' : ""}</td>
+                <td class="left">${AFL.escapeHtml(x.pos || "—")}</td>
+                <td><b>${x.gp}</b></td>
+                <td>${x.avgTog !== null ? x.avgTog.toFixed(1) + "%" : "&mdash;"}</td>
+                <td>${x.age !== null ? x.age.toFixed(1) : "&mdash;"}</td>
+                <td>${x.height ?? "&mdash;"}</td>
+                <td>${x.debutYr ?? "&mdash;"}</td>
+                <td>${x.draftYr ?? "&mdash;"}</td>
+                <td>${x.draftPick !== null ? "#" + x.draftPick : "&mdash;"}</td>
+                <td class="left">${AFL.escapeHtml(x.draftType || "—")}</td>
+                <td class="left">${AFL.escapeHtml(x.recruited || "—")}</td>
+                <td class="left">${x.captain === "Yes" ? "<b>C</b>" : ""}</td>
+            </tr>`).join("");
+
+            els.clubStatus.textContent = `${meta.teams[tIdx]} (${currentYear}): showing ${filtered.length} of ${rawList.length} players used (TOG > 0%).`;
+        }
+
+        function renderLeague() {
+            const rows = [];
+            for (const [tIdx, list] of seasonRosters.entries()) {
+                const ages = list.map(x => x.age).filter(v => v !== null);
+                const picks = list.map(x => x.draftPick).filter(v => v !== null);
+                rows.push({
+                    tIdx,
+                    team: meta.teams[tIdx] || "",
+                    playersUsed: list.length,
+                    avgAge: avg(ages),
+                    minAge: ages.length ? Math.min(...ages) : null,
+                    maxAge: ages.length ? Math.max(...ages) : null,
+                    avgHeight: avg(list.map(x => x.height)),
+                    avgGp: avg(list.map(x => x.gp)),
+                    debutants: list.filter(x => x.isDebutant).length,
+                    top10: list.filter(x => x.draftPick !== null && x.draftPick <= 10).length,
+                    top25: list.filter(x => x.draftPick !== null && x.draftPick <= 25).length,
+                    avgPick: avg(picks),
+                });
+            }
+
+            const cols = [
+                { key: "team", label: "Club", align: "left", type: "str", sticky: true },
+                { key: "playersUsed", label: "Players Used", align: "right", type: "num", dec: 0 },
+                { key: "avgAge", label: "Avg Age", align: "right", type: "num", dec: 2 },
+                { key: "minAge", label: "Youngest", align: "right", type: "num", dec: 1 },
+                { key: "maxAge", label: "Oldest", align: "right", type: "num", dec: 1 },
+                { key: "avgHeight", label: "Avg Height (cm)", align: "right", type: "num", dec: 1 },
+                { key: "avgGp", label: `Avg ${currentYear} GP`, align: "right", type: "num", dec: 1 },
+                { key: "debutants", label: "Debutants", align: "right", type: "num", dec: 0 },
+                { key: "top10", label: "Top-10 Picks", align: "right", type: "num", dec: 0 },
+                { key: "top25", label: "Top-25 Picks", align: "right", type: "num", dec: 0 },
+                { key: "avgPick", label: "Avg Draft Pick", align: "right", type: "num", dec: 1 },
+            ];
+
+            els.leagueHead.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const isSort = c.key === leagueSortKey;
+                const arrow = isSort ? (leagueSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                const cls = [c.align === "left" ? "left" : "", c.sticky ? "sticky-col" : "", isSort ? "sorted" : ""].filter(Boolean).join(" ");
+                return `<th class="${cls}" data-k="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+
+            els.leagueHead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    const def = cols.find(c => c.key === k);
+                    if (leagueSortKey === k) leagueSortDir = leagueSortDir === "desc" ? "asc" : "desc";
+                    else {
+                        leagueSortKey = k;
+                        leagueSortDir = (def.type === "str" || k === "avgPick") ? "asc" : "desc";
+                    }
+                    renderLeague();
+                });
+            });
+
+            const sDef = cols.find(c => c.key === leagueSortKey);
+            rows.sort((a, b) => {
+                const va = a[leagueSortKey], vb = b[leagueSortKey];
+                if (va === null || va === undefined) return 1;
+                if (vb === null || vb === undefined) return -1;
+                const cmp = sDef.type === "str" ? String(va).localeCompare(String(vb)) : (Number(va) - Number(vb));
+                return leagueSortDir === "asc" ? cmp : -cmp;
+            });
+            lastLeagueRows = rows;
+
+            els.leagueBody.innerHTML = rows.map(r => `<tr>
+                <td class="left sticky-col"><a href="#" class="player-link club-jump" data-tidx="${r.tIdx}">${AFL.escapeHtml(r.team)}</a></td>
+                <td>${r.playersUsed}</td>
+                <td><b>${r.avgAge !== null ? r.avgAge.toFixed(2) : "&mdash;"}</b></td>
+                <td>${r.minAge !== null ? r.minAge.toFixed(1) : "&mdash;"}</td>
+                <td>${r.maxAge !== null ? r.maxAge.toFixed(1) : "&mdash;"}</td>
+                <td>${r.avgHeight !== null ? r.avgHeight.toFixed(1) : "&mdash;"}</td>
+                <td>${r.avgGp !== null ? r.avgGp.toFixed(1) : "&mdash;"}</td>
+                <td>${r.debutants}</td>
+                <td>${r.top10}</td>
+                <td>${r.top25}</td>
+                <td>${r.avgPick !== null ? r.avgPick.toFixed(1) : "&mdash;"}</td>
+            </tr>`).join("");
+
+            els.leagueBody.querySelectorAll(".club-jump").forEach(a => {
+                a.addEventListener("click", e => {
+                    e.preventDefault();
+                    els.teamSel.value = a.dataset.tidx;
+                    switchTab("club");
+                });
+            });
+
+            els.leagueStatus.textContent = `Comparing ${rows.length} clubs for the ${currentYear} season. Click any club name to open its full roster.`;
+        }
+
+        async function boot() {
+            const core = await AFL.loadCore();
+            meta = core.meta;
+            players = core.players;
+
+            [...meta.seasons].reverse().forEach(y => {
+                els.seasonSel.add(new Option(y, y, y === meta.default_season, y === meta.default_season));
+            });
+            meta.positions.forEach(p => els.posSel.add(new Option(p, p)));
+
+            els.tabClub.addEventListener("click", () => switchTab("club"));
+            els.tabLeague.addEventListener("click", () => switchTab("league"));
+            els.seasonSel.addEventListener("change", loadSeason);
+            els.teamSel.addEventListener("change", renderClub);
+            els.posSel.addEventListener("change", renderClub);
+            els.playerSearch.addEventListener("input", renderClub);
+
+            els.exportBtn.addEventListener("click", () => {
+                if (activeTab === "club") {
+                    const tName = meta.teams[Number(els.teamSel.value)] || "club";
+                    const headers = ["Jumper", "Player", "Position", "GP", "Avg_TOG_Pct", "Age", "Height_cm", "Debut", "Draft_Year", "Draft_Pick", "Draft_Type", "Recruited_From", "Captain"];
+                    const rows = lastClubRows.map(x => [
+                        x.jumper ?? "", x.name, x.pos, x.gp,
+                        x.avgTog !== null ? Number(x.avgTog.toFixed(1)) : "",
+                        x.age ?? "", x.height ?? "", x.debutYr ?? "", x.draftYr ?? "",
+                        x.draftPick ?? "", x.draftType, x.recruited, x.captain
+                    ]);
+                    AFL.downloadCsv(`afl_roster_${tName.replace(/\s+/g, "_")}_${currentYear}.csv`, headers, rows);
+                } else {
+                    const headers = ["Club", "Players_Used", "Avg_Age", "Youngest", "Oldest", "Avg_Height_cm", "Avg_GP", "Debutants", "Top10_Picks", "Top25_Picks", "Avg_Draft_Pick"];
+                    const rows = lastLeagueRows.map(r => [
+                        r.team, r.playersUsed,
+                        r.avgAge !== null ? Number(r.avgAge.toFixed(2)) : "",
+                        r.minAge ?? "", r.maxAge ?? "",
+                        r.avgHeight !== null ? Number(r.avgHeight.toFixed(1)) : "",
+                        r.avgGp !== null ? Number(r.avgGp.toFixed(1)) : "",
+                        r.debutants, r.top10, r.top25,
+                        r.avgPick !== null ? Number(r.avgPick.toFixed(1)) : ""
+                    ]);
+                    AFL.downloadCsv(`afl_league_squads_${currentYear}.csv`, headers, rows);
+                }
+            });
+
+            await loadSeason();
+        }
+        boot();
+    })();
+    </script>
+</body>
+</html>
