@@ -257,9 +257,9 @@
     </div>
 
     <!-- 1. Central Stats Registry -->
-    <script src="./stats_registry.js?v=2"></script>
+    <script src="./stats_registry.js?v=3"></script>
     <!-- 2. Shared AFL infrastructure -->
-    <script src="./shared.js?v=9"></script>
+    <script src="./shared.js?v=10"></script>
     <script>
     (function () {
         AFL.renderNav("players");
@@ -727,7 +727,6 @@
                 }
             }
 
-            // Aggregate passing & possession source stats for spanned seasons
             const passAggByPid = new Map();
             for (const yr of yearsNeeded) {
                 const pd = passingDataByYear.get(yr);
@@ -776,7 +775,6 @@
                 }
             }
 
-            // Aggregate ground zones across spanned seasons
             const zoneAggByPid = new Map();
             if (zonesData && zonesData.players_by_season) {
                 for (const yr of yearsNeeded) {
@@ -834,7 +832,6 @@
                     return gp > 0 ? (v / gp) : null;
                 };
 
-                // Passing
                 row.pg = scaleCount(pa?.pg);
                 row.pr = scaleCount(pa?.pr);
                 row.pg_sc_pct = (pa && pa.pg > 0) ? (pa.pg_sc / pa.pg * 100) : null;
@@ -842,7 +839,6 @@
                 row.pr_sc_pct = (pa && pa.pr > 0) ? (pa.pr_sc / pa.pr * 100) : null;
                 row.pr_gl_pct = (pa && pa.pr > 0) ? (pa.pr_gl / pa.pr * 100) : null;
 
-                // Sources
                 row.in_hb_rec = scaleCount(pa?.in_hb_rec);
                 row.in_hb_rec_pct = (pa && pa.in_tot > 0) ? (pa.in_hb_rec / pa.in_tot * 100) : null;
                 row.in_km = scaleCount(pa?.in_km);
@@ -856,7 +852,6 @@
                 row.in_ff = scaleCount(pa?.in_ff);
                 row.in_ki = scaleCount(pa?.in_ki);
 
-                // Outcomes
                 row.out_hb_eff = scaleCount(pa?.out_hb_eff);
                 row.out_hb_ineff = scaleCount(pa?.out_hb_ineff);
                 row.out_hb_to = scaleCount(pa?.out_hb_to);
@@ -868,7 +863,6 @@
                 row.out_to_tot = scaleCount(totTo);
                 row.out_to_pct = (pa && pa.out_tot > 0) ? (totTo / pa.out_tot * 100) : null;
 
-                // Zones
                 const scaleZone = (v) => {
                     if (!za || v === undefined || v === null) return null;
                     if (mode === "total") return v;
@@ -887,7 +881,7 @@
                     row.fpos = null;
                 }
 
-                // Inside computeModeRows in index.html
+                // Evaluate custom formulas against all computed box-score, passing, source & zone stats
                 const customStats = AFL.getCustomStats();
                 for (const cs of customStats) {
                     row[cs.key] = AFL.evalOp(row[cs.a], cs.op, row[cs.b]);
