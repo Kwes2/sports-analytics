@@ -8,8 +8,8 @@ import hashlib
 import secrets
 import threading
 import subprocess
-from collections import deque
-from datetime import datetime
+from collections import deque, defaultdict
+from datetime import datetime, timedelta
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -17,25 +17,24 @@ from urllib.parse import urlparse, parse_qs
 PROJECT_ROOT = Path("/home/kaiden/sports-analytics")
 SERVER_DIR = PROJECT_ROOT / "server"
 AUTH_FILE = SERVER_DIR / ".auth.json"
+VISITOR_LABELS_FILE = SERVER_DIR / ".visitor_labels.json"
 
-# All runtime state/logs live strictly in RAM (/tmp tmpfs) so telemetry NEVER wakes the HDD!
+# All runtime state/logs live strictly in RAM (/tmp and /run tmpfs) so telemetry NEVER wakes the HDD!
 STATS_CACHE_FILE = Path("/tmp/server_stats.json")
 MODULES_CACHE_FILE = Path("/tmp/server_modules_cache.json")
 POWER_AUDIT_CSV = Path("/tmp/power_audit.csv")
+CADDY_LOG_DIR = Path("/run/caddy-logs")
 
 BLACKLIST = {".git", "__pycache__", ".vscode", ".pytest_cache", ".idea"}
 HW_CTL = "/usr/local/sbin/server-hw-ctl"
 GPU_PM_STATUS = Path("/sys/class/drm/card0/device/power/runtime_status")
 
-# In-memory sessions (Bearer tokens)
 SESSIONS = {}  # token -> expiry_epoch
 SESSIONS_LOCK = threading.Lock()
 
-# Passive 1-hour rolling HDD diskstats ring buffer (240 samples * 15s = 60 min)
-HDD_HISTORY = deque(maxlen=240)
+HDD_HISTORY = deque(maxlen=240)  # 240 * 15s = 60 min
 HDD_HISTORY_LOCK = threading.Lock()
 
-# 24h Power Audit Logger state
 AUDIT_LOCK = threading.Lock()
 AUDIT_STATE = {
     "running": False,
@@ -46,8 +45,22 @@ AUDIT_STATE = {
     "stop_event": None,
 }
 
-# Cache module scan in RAM so normal refreshes never walk the HDD
 MODULES_LOCK = threading.Lock()
+LABELS_LOCK = threading.Lock()
+
+ASSET_EXTS = {
+    ".js", ".css", ".json", ".geojson", ".png", ".jpg", ".jpeg", ".gif",
+    ".svg", ".ico", ".webp", ".woff", ".woff2", ".ttf", ".map", ".txt"
+}
+BOT_UA_TOKENS = (
+    "bot", "crawler", "spider", "slurp", "curl/", "wget/", "python-requests",
+    "python-urllib", "go-http-client", "zgrab", "masscan", "censys", "shodan",
+    "nuclei", "nikto", "sqlmap", "nmap", "headlesschrome", "uptime", "probe"
+)
+PROBE_PATH_TOKENS = (
+    "wp-login", "wp-admin", "wp-content", ".env", ".git", "phpmyadmin",
+    "xmlrpc.php", "cgi-bin", ".php", "/etc/passwd", "boaform", "actuator"
+)
 
 
 def read_sysfs(path: Path) -> str | None:
@@ -423,7 +436,359 @@ def generate_stats(wake_gpu: bool = False, scan_modules: bool = False, query_sma
     return data
 
 
-# ---- Passive 1-Hour HDD Ring Buffer Thread (Pure RAM, Zero Disk Writes, Zero Sudo) ----
+# ---- Traffic & Visitor Log Analytics (Reads strictly from /run/caddy-logs in RAM) ----
+def load_visitor_labels() -> dict:
+    with LABELS_LOCK:
+        if VISITOR_LABELS_FILE.exists():
+            try:
+                return json.loads(VISITOR_LABELS_FILE.read_text())
+            except Exception:
+                pass
+    return {}
+
+
+def save_visitor_label(ip: str, label: str):
+    with LABELS_LOCK:
+        labels = {}
+        if VISITOR_LABELS_FILE.exists():
+            try:
+                labels = json.loads(VISITOR_LABELS_FILE.read_text())
+            except Exception:
+                pass
+        if label:
+            labels[ip] = label[:60]
+        else:
+            labels.pop(ip, None)
+        atomic_write_json(VISITOR_LABELS_FILE, labels)
+
+
+def read_caddy_log_lines() -> list[str]:
+    files = sorted(CADDY_LOG_DIR.glob("access*.log"), key=lambda p: p.stat().st_mtime) if CADDY_LOG_DIR.exists() else []
+    if not files:
+        return []
+    lines = []
+    try:
+        for fp in files[-2:]:
+            lines.extend(fp.read_text(errors="replace").splitlines())
+        return lines
+    except PermissionError:
+        ok, out = run_hw_ctl("caddy-logs", timeout=8)
+        return out.splitlines() if ok and out else []
+    except Exception:
+        return []
+
+
+def strip_port(addr: str) -> str:
+    addr = (addr or "").strip()
+    if not addr:
+        return "Unknown"
+    if addr.startswith("[") and "]" in addr:
+        return addr[1:addr.index("]")]
+    if addr.count(":") == 1:
+        return addr.split(":", 1)[0]
+    return addr
+
+
+def get_header(headers: dict, name: str) -> str:
+    for k, v in headers.items():
+        if k.lower() == name.lower():
+            if isinstance(v, list):
+                return str(v[0]) if v else ""
+            return str(v)
+    return ""
+
+
+def parse_device(ua: str) -> str:
+    if not ua:
+        return "Unknown"
+    low = ua.lower()
+    if any(tok in low for tok in BOT_UA_TOKENS):
+        return "Bot / CLI"
+    os_name = "Other"
+    if "iphone" in low or "ipad" in low:
+        os_name = "iOS"
+    elif "android" in low:
+        os_name = "Android"
+    elif "windows" in low:
+        os_name = "Windows"
+    elif "macintosh" in low or "mac os" in low:
+        os_name = "macOS"
+    elif "linux" in low:
+        os_name = "Linux"
+
+    browser = "Browser"
+    if "edg/" in low:
+        browser = "Edge"
+    elif "firefox/" in low:
+        browser = "Firefox"
+    elif "chrome/" in low or "crios/" in low:
+        browser = "Chrome"
+    elif "safari/" in low:
+        browser = "Safari"
+    return f"{os_name} {browser}"
+
+
+def classify_module(path: str) -> str:
+    parts = [p for p in path.split("/") if p]
+    if not parts or path == "/index.html":
+        return "Hub"
+    top = parts[0].lower()
+    mapping = {
+        "nba": "NBA", "afl": "AFL", "nfl": "NFL", "nhl": "NHL", "f1": "F1",
+        "inaturalist": "iNaturalist", "national-parks": "Parks",
+        "apps": "Apps", "server": "Server"
+    }
+    return mapping.get(top, "Other")
+
+
+def classify_network(ip: str) -> str:
+    if ip.startswith(("192.168.", "10.", "127.")) or ip == "::1":
+        return "LAN"
+    if ip.startswith("100."):
+        return "Tailnet"
+    return "Public"
+
+
+def analyze_traffic(hours: int = 24, hide_server: bool = True, hide_bots: bool = True, include_assets: bool = False) -> dict:
+    raw_lines = read_caddy_log_lines()
+    labels = load_visitor_labels()
+    now_ts = time.time()
+    cutoff = (now_ts - hours * 3600) if hours > 0 else 0
+
+    parsed = []
+    for line in raw_lines:
+        if not line.strip():
+            continue
+        try:
+            ev = json.loads(line)
+        except Exception:
+            continue
+        ts = ev.get("ts")
+        if not isinstance(ts, (int, float)) or ts < cutoff:
+            continue
+
+        req = ev.get("request", {})
+        headers = req.get("headers", {}) or {}
+        xff = get_header(headers, "X-Forwarded-For")
+        ip = xff.split(",")[0].strip() if xff else strip_port(req.get("remote_ip", ""))
+        ts_user = get_header(headers, "Tailscale-User-Login") or get_header(headers, "Tailscale-User-Name")
+        ua = get_header(headers, "User-Agent")
+        device = parse_device(ua)
+
+        uri = req.get("uri", "/")
+        path = uri.split("?", 1)[0]
+        status = int(ev.get("status", 0))
+        size = int(ev.get("size", 0))
+        dur_ms = round(float(ev.get("duration", 0)) * 1000.0, 1)
+
+        low_path = path.lower()
+        ext = os.path.splitext(low_path)[1]
+        is_bot = (device == "Bot / CLI") or any(tok in low_path for tok in PROBE_PATH_TOKENS)
+
+        if is_bot:
+            kind = "bot_probe"
+        elif ext == ".apk":
+            kind = "download"
+        elif "/api/" in low_path:
+            kind = "api"
+        elif ext in ASSET_EXTS:
+            kind = "asset"
+        elif status >= 400:
+            kind = "error"
+        else:
+            kind = "page_view"
+
+        parsed.append({
+            "ts": ts,
+            "time_str": datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S"),
+            "hour_key": datetime.fromtimestamp(ts).strftime("%m-%d %H:00"),
+            "ip": ip,
+            "label": labels.get(ip, ""),
+            "network": classify_network(ip),
+            "ts_user": ts_user,
+            "device": device,
+            "module": classify_module(path),
+            "path": path,
+            "kind": kind,
+            "status": status,
+            "size": size,
+            "dur_ms": dur_ms,
+        })
+
+    # Compute summary & aggregates
+    total_bytes = sum(e["size"] for e in parsed)
+    human_views = [e for e in parsed if e["kind"] == "page_view" and not (hide_server and e["module"] == "Server")]
+    downloads = [e for e in parsed if e["kind"] == "download"]
+    bot_probes = [e for e in parsed if e["kind"] == "bot_probe"]
+
+    # Group sessions (30-min inactivity window per IP) for human non-bot traffic
+    interactive = [e for e in parsed if e["kind"] in ("page_view", "download", "api") and not (hide_server and e["module"] == "Server")]
+    interactive_sorted = sorted(interactive, key=lambda x: x["ts"])
+
+    visitor_map = {}
+    last_session_ts = {}
+    total_sessions = 0
+
+    for e in sorted(parsed, key=lambda x: x["ts"]):
+        ip = e["ip"]
+        if hide_bots and e["kind"] == "bot_probe":
+            continue
+        if hide_server and e["module"] == "Server":
+            continue
+
+        v = visitor_map.get(ip)
+        if not v:
+            v = {
+                "ip": ip,
+                "label": e["label"],
+                "network": e["network"],
+                "ts_user": e["ts_user"],
+                "device": e["device"],
+                "sessions": 0,
+                "page_views": 0,
+                "downloads": 0,
+                "total_hits": 0,
+                "bytes": 0,
+                "modules": set(),
+                "first_seen": e["time_str"],
+                "last_seen": e["time_str"],
+                "last_ts": e["ts"],
+            }
+            visitor_map[ip] = v
+
+        v["total_hits"] += 1
+        v["bytes"] += e["size"]
+        v["last_seen"] = e["time_str"]
+        v["last_ts"] = e["ts"]
+        if e["ts_user"] and not v["ts_user"]:
+            v["ts_user"] = e["ts_user"]
+        if e["kind"] == "page_view":
+            v["page_views"] += 1
+            v["modules"].add(e["module"])
+        elif e["kind"] == "download":
+            v["downloads"] += 1
+            v["modules"].add(e["module"])
+
+        if e["kind"] in ("page_view", "download"):
+            prev = last_session_ts.get(ip)
+            if prev is None or (e["ts"] - prev) > 1800:
+                v["sessions"] += 1
+                total_sessions += 1
+            last_session_ts[ip] = e["ts"]
+
+    visitors_list = []
+    for v in visitor_map.values():
+        if v["page_views"] == 0 and v["downloads"] == 0 and hide_bots:
+            continue
+        visitors_list.append({
+            "ip": v["ip"],
+            "label": v["label"],
+            "network": v["network"],
+            "ts_user": v["ts_user"],
+            "device": v["device"],
+            "sessions": v["sessions"],
+            "page_views": v["page_views"],
+            "downloads": v["downloads"],
+            "total_hits": v["total_hits"],
+            "bytes_formatted": format_size(v["bytes"]),
+            "modules": sorted(v["modules"]),
+            "first_seen": v["first_seen"],
+            "last_seen": v["last_seen"],
+            "last_ts": v["last_ts"],
+        })
+    visitors_list.sort(key=lambda x: x["last_ts"], reverse=True)
+
+    # Module breakdown
+    mod_stats = defaultdict(lambda: {"page_views": 0, "downloads": 0, "requests": 0, "ips": set()})
+    for e in parsed:
+        if hide_bots and e["kind"] == "bot_probe":
+            continue
+        m = mod_stats[e["module"]]
+        m["requests"] += 1
+        if e["kind"] == "page_view":
+            m["page_views"] += 1
+            m["ips"].add(e["ip"])
+        elif e["kind"] == "download":
+            m["downloads"] += 1
+            m["ips"].add(e["ip"])
+
+    modules_out = [
+        {
+            "module": name,
+            "page_views": s["page_views"],
+            "downloads": s["downloads"],
+            "unique_ips": len(s["ips"]),
+            "requests": s["requests"],
+        }
+        for name, s in mod_stats.items()
+    ]
+    modules_out.sort(key=lambda x: (x["page_views"] + x["downloads"], x["requests"]), reverse=True)
+
+    # Hourly rollup
+    hourly_map = defaultdict(lambda: {"page_views": 0, "requests": 0, "bots": 0, "ips": set()})
+    for e in parsed:
+        h = hourly_map[e["hour_key"]]
+        h["requests"] += 1
+        if e["kind"] == "bot_probe":
+            h["bots"] += 1
+        elif e["kind"] in ("page_view", "download") and not (hide_server and e["module"] == "Server"):
+            h["page_views"] += 1
+            h["ips"].add(e["ip"])
+
+    hourly_out = [
+        {
+            "hour": hk,
+            "page_views": hv["page_views"],
+            "unique_ips": len(hv["ips"]),
+            "requests": hv["requests"],
+            "bots": hv["bots"],
+        }
+        for hk, hv in sorted(hourly_map.items(), reverse=True)[:24]
+    ]
+
+    # Recent activity stream
+    recent = []
+    for e in reversed(parsed):
+        if not include_assets and e["kind"] == "asset":
+            continue
+        if hide_server and e["module"] == "Server":
+            continue
+        if hide_bots and e["kind"] == "bot_probe":
+            continue
+        recent.append({
+            "time": e["time_str"],
+            "ip": e["ip"],
+            "label": e["label"],
+            "network": e["network"],
+            "ts_user": e["ts_user"],
+            "module": e["module"],
+            "path": e["path"],
+            "kind": e["kind"],
+            "status": e["status"],
+            "dur_ms": e["dur_ms"],
+            "device": e["device"],
+        })
+        if len(recent) >= 150:
+            break
+
+    return {
+        "summary": {
+            "total_requests": len(parsed),
+            "human_page_views": len(human_views),
+            "apk_downloads": len(downloads),
+            "unique_visitors": len({e["ip"] for e in human_views + downloads}),
+            "sessions": total_sessions,
+            "bot_probes": len(bot_probes),
+            "bytes_served": format_size(total_bytes),
+        },
+        "visitors": visitors_list,
+        "modules": modules_out,
+        "hourly": hourly_out,
+        "recent": recent,
+    }
+
+
+# ---- Passive 1-Hour HDD Ring Buffer Thread ----
 def hdd_monitor_loop():
     prev_r, prev_w = get_sda_bytes()
     while True:
@@ -633,6 +998,15 @@ class ServerAPIHandler(BaseHTTPRequestHandler):
                 "journal": get_system_logs(),
             })
 
+        elif parsed.path == "/server/api/traffic":
+            if not is_authorized(self.headers):
+                return self.send_json(401, {"status": "error", "message": "Unlock controls to view visitor traffic."})
+            hours = int(qs.get("hours", ["24"])[0])
+            hide_server = qs.get("hide_server", ["1"])[0] == "1"
+            hide_bots = qs.get("hide_bots", ["1"])[0] == "1"
+            include_assets = qs.get("include_assets", ["0"])[0] == "1"
+            self.send_json(200, analyze_traffic(hours=hours, hide_server=hide_server, hide_bots=hide_bots, include_assets=include_assets))
+
         elif parsed.path == "/server/api/audit-csv":
             if not POWER_AUDIT_CSV.exists():
                 return self.send_json(404, {"status": "error", "message": "No audit CSV yet."})
@@ -659,13 +1033,20 @@ class ServerAPIHandler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"status": "ok", "token": create_session()})
             return self.send_json(401, {"status": "error", "message": "Invalid password."})
 
-        # All hardware/control POST actions require valid auth
         if not AUTH_FILE.exists():
             return self.send_json(503, {"status": "error", "message": "Set server/.auth.json first."})
         if not is_authorized(self.headers):
             return self.send_json(401, {"status": "error", "message": "Unauthorized. Please unlock controls."})
 
-        if parsed.path == "/server/api/cpu-mode":
+        if parsed.path == "/server/api/visitor-labels":
+            ip = (body.get("ip") or "").strip()
+            label = (body.get("label") or "").strip()
+            if not ip:
+                return self.send_json(400, {"status": "error", "message": "Missing IP"})
+            save_visitor_label(ip, label)
+            return self.send_json(200, {"status": "ok"})
+
+        elif parsed.path == "/server/api/cpu-mode":
             mode = body.get("mode", "")
             if mode not in ("eco", "full"):
                 return self.send_json(400, {"status": "error", "message": "Invalid mode"})
@@ -736,7 +1117,6 @@ class ServerAPIHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    # Start passive 1h HDD monitor in RAM
     threading.Thread(target=hdd_monitor_loop, daemon=True).start()
     generate_stats(wake_gpu=False, scan_modules=False, query_smart=False)
     server = ThreadingHTTPServer(("127.0.0.1", 8002), ServerAPIHandler)

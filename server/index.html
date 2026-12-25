@@ -23,188 +23,67 @@
             flex-wrap: wrap;
             gap: 12px;
         }
-        .sport-nav {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-size: 14px;
-            font-weight: 600;
-        }
-        .home-link {
-            color: #333;
-            text-decoration: none;
-            padding: 5px 10px;
-            border-radius: 4px;
-            background: #eee;
-        }
+        .sport-nav { display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; }
+        .home-link { color: #333; text-decoration: none; padding: 5px 10px; border-radius: 4px; background: #eee; }
         .home-link:hover { background-color: #333; color: #fff; }
         .module-title { font-size: 20px; font-weight: 700; }
 
-        .page-tabs {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 20px;
-            border-bottom: 1px solid #ddd;
-            padding-bottom: 10px;
-        }
-        .tab-btn {
-            background: #eee;
-            color: #333;
-            border: none;
-            padding: 7px 14px;
-            font-size: 13px;
-            font-weight: 600;
-            border-radius: 4px;
-            cursor: pointer;
-        }
+        .page-tabs { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid #ddd; padding-bottom: 10px; flex-wrap: wrap; }
+        .tab-btn { background: #eee; color: #333; border: none; padding: 7px 14px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }
         .tab-btn.active { background: #222; color: #fff; }
 
-        .hub-container { max-width: 1050px; }
+        .hub-container { max-width: 1100px; }
         h2 { font-size: 15px; border-bottom: 1px solid #ddd; padding-bottom: 6px; margin-top: 26px; }
         p.subtitle { color: #666; font-size: 13px; margin: 0; }
 
-        .toolbar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 10px;
-            margin-bottom: 16px;
-        }
+        .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
         .btn-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
-        button.action {
-            background: #28a745;
-            color: white;
-            border: none;
-            padding: 7px 13px;
-            font-size: 13px;
-            font-weight: 600;
-            border-radius: 4px;
-            cursor: pointer;
-        }
+        button.action { background: #28a745; color: white; border: none; padding: 7px 13px; font-size: 13px; font-weight: 600; border-radius: 4px; cursor: pointer; }
         button.action:hover { opacity: 0.9; }
         button.action:disabled { background: #ccc; cursor: not-allowed; }
         button.secondary { background: #555; }
         button.blue { background: #0056b3; }
         button.warn { background: #d97706; }
         button.danger { background: #b91c1c; }
+        button.mini { padding: 3px 8px; font-size: 11px; }
 
-        .control-panel {
-            background: #fff;
-            border: 1px solid #ddd;
-            border-radius: 6px;
-            padding: 14px 16px;
-            margin-bottom: 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-        .control-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 10px;
-            padding-bottom: 10px;
-            border-bottom: 1px solid #f0f0f0;
-        }
+        .control-panel { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 14px 16px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 12px; }
+        .control-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid #f0f0f0; }
         .control-row:last-child { border-bottom: none; padding-bottom: 0; }
         .control-label { font-size: 13px; font-weight: 600; color: #333; }
         .control-sub { font-size: 12px; color: #666; }
 
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
-            gap: 12px;
-        }
-        .card {
-            border: 1px solid #ddd;
-            padding: 11px 13px;
-            background: #fff;
-            border-radius: 6px;
-        }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 12px; }
+        .card { border: 1px solid #ddd; padding: 11px 13px; background: #fff; border-radius: 6px; }
         .card h3 { margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #666; }
         .stat-value { font-size: 16px; font-weight: bold; font-variant-numeric: tabular-nums; color: #111; }
 
-        .storage-box {
-            background: #fff;
-            border: 1px solid #ddd;
-            border-radius: 6px;
-            padding: 16px;
-            margin-top: 12px;
-        }
-        .storage-summary {
-            display: flex;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 8px;
-            font-size: 13px;
-            font-weight: 600;
-            margin-bottom: 10px;
-        }
-        .progress-bar-container {
-            display: flex;
-            height: 26px;
-            width: 100%;
-            background-color: #e9ecef;
-            border-radius: 4px;
-            overflow: hidden;
-            border: 1px solid #ccc;
-        }
+        .storage-box { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 16px; margin-top: 12px; }
+        .storage-summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+        .progress-bar-container { display: flex; height: 26px; width: 100%; background-color: #e9ecef; border-radius: 4px; overflow: hidden; border: 1px solid #ccc; }
         .bar-segment { height: 100%; }
         .legend-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; font-size: 12px; }
         .legend-item { display: flex; align-items: center; gap: 6px; }
         .legend-color { width: 12px; height: 12px; border-radius: 2px; }
 
-        .badge {
-            display: inline-block;
-            padding: 2px 6px;
-            border-radius: 3px;
-            font-size: 11px;
-            font-weight: 600;
-        }
+        .badge { display: inline-block; padding: 2px 6px; border-radius: 3px; font-size: 11px; font-weight: 600; }
         .badge-active { background: #e6f4ea; color: #137333; }
         .badge-inactive { background: #fce8e6; color: #c5221f; }
         .badge-neutral { background: #e8eaed; color: #3c4043; }
+        .badge-blue { background: #e8f0fe; color: #174ea6; }
 
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 12px;
-            font-size: 13px;
-            background: #fff;
-            border: 1px solid #ddd;
-            border-radius: 6px;
-            overflow: hidden;
-        }
-        th, td {
-            text-align: left;
-            padding: 8px 11px;
-            border-bottom: 1px solid #eee;
-            font-variant-numeric: tabular-nums;
-        }
+        table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; background: #fff; border: 1px solid #ddd; border-radius: 6px; overflow: hidden; }
+        th, td { text-align: left; padding: 8px 11px; border-bottom: 1px solid #eee; font-variant-numeric: tabular-nums; }
         th { background: #f7f7f7; font-weight: 600; color: #444; }
         tr:last-child td { border-bottom: none; }
 
-        .log-box {
-            background: #1e1e1e;
-            color: #d4d4d4;
-            font-family: monospace;
-            font-size: 12px;
-            padding: 12px 14px;
-            border-radius: 6px;
-            line-height: 1.5;
-            overflow-x: auto;
-            margin-top: 12px;
-        }
+        .log-box { background: #1e1e1e; color: #d4d4d4; font-family: monospace; font-size: 12px; padding: 12px 14px; border-radius: 6px; line-height: 1.5; overflow-x: auto; margin-top: 12px; }
         .hidden { display: none; }
-        input[type="password"] {
-            padding: 6px 10px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-            font-size: 13px;
-        }
+        input[type="password"], select { padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; background: #fff; }
+        label.chk { font-size: 13px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+        .split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        @media (max-width: 800px) { .split-2 { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
@@ -216,7 +95,7 @@
     </div>
     <div class="btn-group" id="auth-box">
         <span id="auth-status" class="badge badge-neutral">Checking auth...</span>
-        <input type="password" id="auth-pw" placeholder="Admin password" style="display:none;">
+        <input type="password" id="auth-pw" placeholder="Admin password" style="display:none;" onkeydown="if(event.key==='Enter')unlockControls()">
         <button class="action secondary" id="auth-btn" onclick="unlockControls()" style="display:none;">Unlock</button>
     </div>
 </header>
@@ -224,6 +103,7 @@
 <div class="hub-container">
     <div class="page-tabs">
         <button class="tab-btn active" onclick="switchTab('overview', this)">Overview &amp; Controls</button>
+        <button class="tab-btn" onclick="switchTab('traffic', this)">Traffic &amp; Visitors</button>
         <button class="tab-btn" onclick="switchTab('logs', this)">Logs &amp; HDD Diagnostics</button>
     </div>
 
@@ -320,6 +200,78 @@
         </table>
     </div>
 
+    <!-- TRAFFIC & VISITORS TAB -->
+    <div id="tab-traffic" class="hidden">
+        <div id="traffic-locked-msg" class="storage-box">
+            <strong>Controls Locked:</strong> Unlock with your admin password above to inspect site visitors and IP logs.
+        </div>
+
+        <div id="traffic-content" class="hidden">
+            <div class="toolbar">
+                <p class="subtitle">Parsed live from Caddy RAM logs (<code>/run/caddy-logs/access.log</code> — 0 HDD writes).</p>
+                <div class="btn-group">
+                    <select id="tr-hours" onchange="loadTraffic()">
+                        <option value="1">Last 1 Hour</option>
+                        <option value="24" selected>Last 24 Hours</option>
+                        <option value="168">Last 7 Days (in buffer)</option>
+                        <option value="0">All in RAM Buffer</option>
+                    </select>
+                    <label class="chk"><input type="checkbox" id="tr-hide-server" checked onchange="loadTraffic()"> Hide /server/</label>
+                    <label class="chk"><input type="checkbox" id="tr-hide-bots" checked onchange="loadTraffic()"> Hide bots/404s</label>
+                    <label class="chk"><input type="checkbox" id="tr-inc-assets" onchange="loadTraffic()"> Include JS/CSS/JSON</label>
+                    <button class="action" onclick="loadTraffic()">Refresh Traffic</button>
+                </div>
+            </div>
+
+            <div class="grid">
+                <div class="card"><h3>Human Page Views</h3><div class="stat-value" id="tr-views">—</div></div>
+                <div class="card"><h3>Unique Visitors</h3><div class="stat-value" id="tr-visitors">—</div></div>
+                <div class="card"><h3>Sessions (30m gap)</h3><div class="stat-value" id="tr-sessions">—</div></div>
+                <div class="card"><h3>APK Downloads</h3><div class="stat-value" id="tr-downloads">—</div></div>
+                <div class="card"><h3>Bot / 404 Probes</h3><div class="stat-value" id="tr-bots">—</div></div>
+                <div class="card"><h3>Total Served / Reqs</h3><div class="stat-value" id="tr-bytes">—</div></div>
+            </div>
+
+            <h2>Visitors ("Who" &amp; How Often)</h2>
+            <div style="overflow-x:auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Visitor / IP</th><th>Network</th><th>Device</th><th>Sessions</th>
+                            <th>Views / APKs</th><th>Modules Visited</th><th>Data</th><th>Last Seen</th><th>Label</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tr-visitors-table"><tr><td colspan="9">No visits recorded yet.</td></tr></tbody>
+                </table>
+            </div>
+
+            <div class="split-2">
+                <div>
+                    <h2>Module Popularity</h2>
+                    <table>
+                        <thead><tr><th>Module</th><th>Page Views</th><th>Unique IPs</th><th>APKs</th><th>All Reqs</th></tr></thead>
+                        <tbody id="tr-modules-table"></tbody>
+                    </table>
+                </div>
+                <div>
+                    <h2>Hourly Activity</h2>
+                    <table>
+                        <thead><tr><th>Hour</th><th>Page Views</th><th>Unique IPs</th><th>All Reqs</th><th>Bots</th></tr></thead>
+                        <tbody id="tr-hourly-table"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <h2>Recent Visits Stream</h2>
+            <div style="overflow-x:auto;">
+                <table>
+                    <thead><tr><th>Time</th><th>Visitor</th><th>Module</th><th>Path</th><th>Type</th><th>Status</th><th>ms</th><th>Device</th></tr></thead>
+                    <tbody id="tr-recent-table"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <!-- LOGS & HDD DIAGNOSTICS TAB -->
     <div id="tab-logs" class="hidden">
         <div class="toolbar">
@@ -388,6 +340,7 @@
 <script>
 const PALETTE = ["#0056b3","#17a2b8","#28a745","#ffc107","#fd7e14","#6f42c1","#e83e8c","#20c997","#6c757d","#343a40"];
 let AUTH_TOKEN = localStorage.getItem('server_admin_token') || '';
+let IS_UNLOCKED = false;
 
 function authHeaders(extra = {}) {
     const h = { ...extra };
@@ -396,6 +349,7 @@ function authHeaders(extra = {}) {
 }
 
 function updateAuthUI(configured, valid) {
+    IS_UNLOCKED = valid;
     const badge = document.getElementById('auth-status');
     const pw = document.getElementById('auth-pw');
     const btn = document.getElementById('auth-btn');
@@ -412,6 +366,9 @@ function updateAuthUI(configured, valid) {
         badge.className = 'badge badge-neutral';
         badge.innerText = 'Controls Locked';
         pw.style.display = 'inline-block'; btn.style.display = 'inline-block';
+    }
+    if (!document.getElementById('tab-traffic').classList.contains('hidden')) {
+        loadTraffic();
     }
 }
 
@@ -434,8 +391,10 @@ function switchTab(name, btn) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('tab-overview').classList.toggle('hidden', name !== 'overview');
+    document.getElementById('tab-traffic').classList.toggle('hidden', name !== 'traffic');
     document.getElementById('tab-logs').classList.toggle('hidden', name !== 'logs');
     if (name === 'logs') loadLogs();
+    if (name === 'traffic') loadTraffic();
 }
 
 function renderStorageBar(data) {
@@ -546,10 +505,7 @@ function renderData(data) {
 }
 
 function loadStats() {
-    fetch('api/stats', { headers: authHeaders() })
-        .then(r => r.json())
-        .then(renderData)
-        .catch(e => console.error(e));
+    fetch('api/stats', { headers: authHeaders() }).then(r => r.json()).then(renderData).catch(e => console.error(e));
 }
 
 function triggerRefresh({ wake = 0, scan = 0, smart = 0 }) {
@@ -567,8 +523,7 @@ function triggerRefresh({ wake = 0, scan = 0, smart = 0 }) {
 
 function setCpuMode(mode) {
     fetch('api/cpu-mode', {
-        method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ mode })
     }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
         if (!ok) return alert(d.message);
@@ -579,8 +534,7 @@ function setCpuMode(mode) {
 function suspendServer(hours) {
     if (!confirm(`Suspend server to RAM for ${hours} hour(s)? The site will be unreachable until it wakes.`)) return;
     fetch('api/suspend', {
-        method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ hours })
     }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
         if (!ok) return alert(d.message);
@@ -590,11 +544,90 @@ function suspendServer(hours) {
 
 function hddStandby() {
     fetch('api/hdd-standby', {
-        method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' })
-    }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
-        alert(d.message || 'Done');
+        method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' })
+    }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => alert(d.message || 'Done'));
+}
+
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function loadTraffic() {
+    const locked = document.getElementById('traffic-locked-msg');
+    const content = document.getElementById('traffic-content');
+    if (!IS_UNLOCKED) {
+        locked.classList.remove('hidden');
+        content.classList.add('hidden');
+        return;
+    }
+    locked.classList.add('hidden');
+    content.classList.remove('hidden');
+
+    const params = new URLSearchParams({
+        hours: document.getElementById('tr-hours').value,
+        hide_server: document.getElementById('tr-hide-server').checked ? '1' : '0',
+        hide_bots: document.getElementById('tr-hide-bots').checked ? '1' : '0',
+        include_assets: document.getElementById('tr-inc-assets').checked ? '1' : '0'
     });
+    fetch('api/traffic?' + params.toString(), { headers: authHeaders() })
+        .then(r => r.json().then(d => ({ ok: r.ok, d })))
+        .then(({ ok, d }) => {
+            if (!ok) return;
+            const s = d.summary;
+            document.getElementById('tr-views').innerText = s.human_page_views;
+            document.getElementById('tr-visitors').innerText = s.unique_visitors;
+            document.getElementById('tr-sessions').innerText = s.sessions;
+            document.getElementById('tr-downloads').innerText = s.apk_downloads;
+            document.getElementById('tr-bots').innerText = s.bot_probes;
+            document.getElementById('tr-bytes').innerText = `${s.bytes_served} (${s.total_requests})`;
+
+            const vt = document.getElementById('tr-visitors-table');
+            vt.innerHTML = '';
+            if (!d.visitors.length) {
+                vt.innerHTML = '<tr><td colspan="9">No visitor activity in selected window yet.</td></tr>';
+            } else {
+                d.visitors.forEach(v => {
+                    const who = v.label ? `<b>${escapeHtml(v.label)}</b><br><code style="font-size:11px;color:#666;">${escapeHtml(v.ip)}</code>` : `<code>${escapeHtml(v.ip)}</code>`;
+                    const tsTag = v.ts_user ? `<br><span class="badge badge-blue">${escapeHtml(v.ts_user)}</span>` : '';
+                    const mods = v.modules.length ? v.modules.map(m => `<span class="badge badge-neutral">${escapeHtml(m)}</span>`).join(' ') : '—';
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${who}${tsTag}</td>
+                        <td><span class="badge ${v.network === 'Public' ? 'badge-blue' : 'badge-active'}">${v.network}</span></td>
+                        <td>${escapeHtml(v.device)}</td>
+                        <td>${v.sessions}</td>
+                        <td>${v.page_views} / ${v.downloads}</td>
+                        <td>${mods}</td>
+                        <td>${v.bytes_formatted}</td>
+                        <td>${v.last_seen}</td>
+                        <td><button class="action secondary mini" onclick="editLabel('${escapeHtml(v.ip)}', '${escapeHtml(v.label)}')">${v.label ? 'Edit' : 'Tag'}</button></td>
+                    `;
+                    vt.appendChild(tr);
+                });
+            }
+
+            const mt = document.getElementById('tr-modules-table');
+            mt.innerHTML = d.modules.length ? d.modules.map(m => `<tr><td><b>${escapeHtml(m.module)}</b></td><td>${m.page_views}</td><td>${m.unique_ips}</td><td>${m.downloads}</td><td>${m.requests}</td></tr>`).join('') : '<tr><td colspan="5">—</td></tr>';
+
+            const ht = document.getElementById('tr-hourly-table');
+            ht.innerHTML = d.hourly.length ? d.hourly.map(h => `<tr><td>${h.hour}</td><td>${h.page_views}</td><td>${h.unique_ips}</td><td>${h.requests}</td><td>${h.bots}</td></tr>`).join('') : '<tr><td colspan="5">—</td></tr>';
+
+            const rt = document.getElementById('tr-recent-table');
+            rt.innerHTML = d.recent.length ? d.recent.map(r => {
+                const who = r.label ? `<b>${escapeHtml(r.label)}</b>` : `<code>${escapeHtml(r.ip)}</code>`;
+                return `<tr><td>${r.time}</td><td>${who}</td><td>${escapeHtml(r.module)}</td><td><code>${escapeHtml(r.path)}</code></td><td>${r.kind}</td><td>${r.status}</td><td>${r.dur_ms}</td><td>${escapeHtml(r.device)}</td></tr>`;
+            }).join('') : '<tr><td colspan="8">No recent matching requests.</td></tr>';
+        });
+}
+
+function editLabel(ip, current) {
+    const label = prompt(`Label for IP ${ip} (leave blank to remove):`, current || '');
+    if (label === null) return;
+    fetch('api/visitor-labels', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ ip, label })
+    }).then(r => r.json()).then(() => loadTraffic());
 }
 
 function loadLogs() {
@@ -646,8 +679,7 @@ function loadLogs() {
 
 function controlLogger(action, reset) {
     fetch('api/logger', {
-        method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ action, reset })
     }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
         if (!ok) return alert(d.message);
@@ -663,8 +695,7 @@ function runIoTrace() {
     sum.innerText = 'Sampling /dev/sda and /proc/<pid>/io for 10 seconds...';
     tb.innerHTML = '';
     fetch('api/io-trace', {
-        method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' })
+        method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' })
     }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
         if (!ok) { sum.innerText = d.message || 'Trace failed'; return; }
         sum.innerText = `Physical sda delta (${d.seconds}s): Read ${d.sda_read_kb} KB | Write ${d.sda_write_kb} KB`;
