@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Server Dashboard - Reference Hub</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 20px 30px;
+            background-color: #fcfcfc;
+            color: #222;
+        }
+        header {
+            border-bottom: 2px solid #333;
+            padding-bottom: 12px;
+            margin-bottom: 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .sport-nav {
+            display: flex;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            flex-wrap: wrap;
+        }
+        .sport-nav a {
+            color: #333;
+            text-decoration: none;
+            padding: 5px 10px;
+            border-radius: 4px;
+            background: #eee;
+        }
+        .sport-nav a:hover, .sport-nav a.active {
+            background-color: #333;
+            color: #fff;
+        }
+        .hub-container { max-width: 1000px; }
+        h1 { font-size: 24px; margin: 0 0 6px 0; }
+        h2 { font-size: 16px; border-bottom: 1px solid #ddd; padding-bottom: 6px; margin-top: 30px; }
+        p.subtitle { color: #666; font-size: 14px; margin-top: 0; }
+        
+        .top-actions {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        button {
+            background: #28a745;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            font-size: 14px;
+            font-weight: 600;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        button:hover { background: #218838; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            gap: 12px;
+        }
+        .card {
+            border: 1px solid #ddd;
+            padding: 12px 14px;
+            background: #fff;
+            border-radius: 6px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+        }
+        .card h3 { margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #666; }
+        .stat-value { font-size: 17px; font-weight: bold; font-variant-numeric: tabular-nums; color: #111; }
+        
+        /* Storage Bar Styles */
+        .storage-box {
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 16px;
+            margin-top: 15px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+        }
+        .storage-summary {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+        .progress-bar-container {
+            display: flex;
+            height: 28px;
+            width: 100%;
+            background-color: #e9ecef;
+            border-radius: 4px;
+            overflow: hidden;
+            border: 1px solid #ccc;
+        }
+        .bar-segment {
+            height: 100%;
+            position: relative;
+            transition: width 0.3s ease;
+        }
+        .bar-segment:hover { opacity: 0.85; cursor: pointer; }
+        .legend-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 14px;
+            font-size: 12px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .badge-active { background: #e6f4ea; color: #137333; }
+        .badge-inactive { background: #fce8e6; color: #c5221f; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            font-size: 14px;
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        th, td {
+            text-align: left;
+            padding: 9px 12px;
+            border-bottom: 1px solid #eee;
+            font-variant-numeric: tabular-nums;
+        }
+        th { background: #f7f7f7; font-weight: 600; color: #444; }
+        tr:last-child td { border-bottom: none; }
+
+        .log-box {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            font-family: monospace;
+            font-size: 12px;
+            padding: 12px 14px;
+            border-radius: 6px;
+            line-height: 1.5;
+            overflow-x: auto;
+            margin-top: 15px;
+        }
+        .log-entry { margin-bottom: 4px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div>
+            <h1>Server Telemetry</h1>
+        </div>
+        <div class="sport-nav">
+            <a href="../">Hub</a>
+            <a href="../nba/">NBA</a>
+            <a href="../afl/">AFL</a>
+            <a href="../nfl/">NFL</a>
+            <a href="../nhl/">NHL</a>
+            <a href="../f1/">F1</a>
+            <a href="../inaturalist/">iNaturalist</a>
+            <a href="../national-parks/">Parks</a>
+            <a href="./" class="active">Server</a>
+        </div>
+    </header>
+
+    <div class="hub-container">
+        <div class="top-actions">
+            <div>
+                <p class="subtitle" id="last-updated">Status: Ready</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button id="refresh-btn" onclick="triggerRefresh(false)">Refresh Hardware Stats</button>
+                <button id="peek-btn" style="background:#555;" onclick="triggerRefresh(true)">Refresh + Peek GPU</button>
+            </div>
+        </div>
+
+        <h2>Physical Storage Breakdown</h2>
+        <div class="storage-box">
+            <div class="storage-summary">
+                <span id="storage-used-text">Used: —</span>
+                <span id="storage-project-text">This Project: —</span>
+                <span id="storage-total-text">Total Disk: —</span>
+            </div>
+            
+            <div class="progress-bar-container" id="storage-bar">
+                <!-- Bar segments injected by JS -->
+            </div>
+
+            <div class="legend-grid" id="storage-legend">
+                <!-- Legend items injected by JS -->
+            </div>
+        </div>
+
+        <h2>System & Thermal Health</h2>
+        <div class="grid">
+            <div class="card">
+                <h3>Uptime</h3>
+                <div class="stat-value" id="uptime-val">—</div>
+            </div>
+            <div class="card">
+                <h3>CPU Package</h3>
+                <div class="stat-value" id="cpu-temp-val">—</div>
+            </div>
+            <div class="card">
+                <h3>AMD GPU Temp</h3>
+                <div class="stat-value" id="gpu-temp-val">—</div>
+            </div>
+            <div class="card">
+                <h3>Wi-Fi Temp</h3>
+                <div class="stat-value" id="wifi-temp-val">—</div>
+            </div>
+            <div class="card">
+                <h3>CPU Frequency</h3>
+                <div class="stat-value" id="freq-val">—</div>
+            </div>
+            <div class="card">
+                <h3>Load Average</h3>
+                <div class="stat-value" id="load-val">—</div>
+            </div>
+            <div class="card">
+                <h3>Battery / Power</h3>
+                <div class="stat-value" id="battery-val">—</div>
+            </div>
+            <div class="card">
+                <h3>RAM Usage</h3>
+                <div class="stat-value" id="ram-val">—</div>
+            </div>
+            <div class="card">
+                <h3>Swap Usage</h3>
+                <div class="stat-value" id="swap-val">—</div>
+            </div>
+            <div class="card">
+                <h3>Free Disk Space</h3>
+                <div class="stat-value" id="disk-free-val">—</div>
+            </div>
+        </div>
+
+        <h2>Network & Tailscale</h2>
+        <div class="grid">
+            <div class="card">
+                <h3>Local Wi-Fi IP</h3>
+                <div class="stat-value" id="local-ip-val">—</div>
+            </div>
+            <div class="card">
+                <h3>Tailscale IP</h3>
+                <div class="stat-value" id="ts-ip-val">—</div>
+            </div>
+            <div class="card">
+                <h3>Tailscale Status</h3>
+                <div class="stat-value" id="ts-status-val">—</div>
+            </div>
+            <div class="card">
+                <h3>Tailnet FQDN</h3>
+                <div class="stat-value" id="ts-dns-val" style="font-size: 13px; font-weight: normal; word-break: break-all;">—</div>
+            </div>
+        </div>
+
+        <h2>Core Services</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Service Name</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="services-table">
+                <tr><td colspan="2">Loading...</td></tr>
+            </tbody>
+        </table>
+
+        <h2>Module Storage Footprint (sports-analytics)</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Module Directory</th>
+                    <th>Size on Disk</th>
+                </tr>
+            </thead>
+            <tbody id="module-table">
+                <tr><td colspan="2">Click refresh to load stats...</td></tr>
+            </tbody>
+        </table>
+
+        <h2>System Warnings & Errors (journalctl)</h2>
+        <div class="log-box" id="logs-container">
+            Loading logs...
+        </div>
+    </div>
+
+    <script>
+        // Palette for storage segments
+        const PALETTE = [
+            "#0056b3", "#17a2b8", "#28a745", "#ffc107", "#fd7e14", 
+            "#6f42c1", "#e83e8c", "#20c997", "#6c757d", "#343a40"
+        ];
+
+        function renderStorageBar(data) {
+            const hw = data.hardware;
+            const totalBytes = hw.disk_total_bytes;
+            const bar = document.getElementById('storage-bar');
+            const legend = document.getElementById('storage-legend');
+            bar.innerHTML = '';
+            legend.innerHTML = '';
+
+            document.getElementById('storage-used-text').innerText = `Total Used: ${hw.disk_used} (${hw.disk_percent})`;
+            document.getElementById('storage-project-text').innerText = `sports-analytics: ${hw.project_total_formatted}`;
+            document.getElementById('storage-total-text').innerText = `Total Disk: ${hw.disk_total}`;
+
+            // Segment 1: System (outside this project)
+            const sysPct = (hw.system_used_bytes / totalBytes) * 100;
+            const sysEl = document.createElement('div');
+            sysEl.className = 'bar-segment';
+            sysEl.style.width = `${sysPct}%`;
+            sysEl.style.backgroundColor = '#495057';
+            sysEl.title = `[System OS & Outside]: ${hw.system_used_formatted} (${sysPct.toFixed(1)}%)`;
+            bar.appendChild(sysEl);
+
+            addLegendItem('[System / OS]', hw.system_used_formatted, '#495057');
+
+            // Segments 2+: Modules
+            data.modules.forEach((mod, idx) => {
+                const modPct = (mod.size_bytes / totalBytes) * 100;
+                if (modPct > 0.05) { // Only render visible width
+                    const color = PALETTE[idx % PALETTE.length];
+                    const modEl = document.createElement('div');
+                    modEl.className = 'bar-segment';
+                    modEl.style.width = `${modPct}%`;
+                    modEl.style.backgroundColor = color;
+                    modEl.title = `/${mod.name}/: ${mod.size_formatted} (${modPct.toFixed(2)}%)`;
+                    bar.appendChild(modEl);
+
+                    addLegendItem(`/${mod.name}/`, mod.size_formatted, color);
+                }
+            });
+
+            // Segment Last: Free Space
+            const freePct = (hw.disk_free_bytes / totalBytes) * 100;
+            const freeEl = document.createElement('div');
+            freeEl.className = 'bar-segment';
+            freeEl.style.width = `${freePct}%`;
+            freeEl.style.backgroundColor = '#e9ecef';
+            freeEl.title = `Free Space: ${hw.disk_free} (${freePct.toFixed(1)}%)`;
+            bar.appendChild(freeEl);
+
+            addLegendItem('Free Space', hw.disk_free, '#cccccc');
+        }
+
+        function addLegendItem(label, sizeStr, color) {
+            const legend = document.getElementById('storage-legend');
+            const item = document.createElement('div');
+            item.className = 'legend-item';
+            item.innerHTML = `<span class="legend-color" style="background:${color};"></span><b>${label}:</b> ${sizeStr}`;
+            legend.appendChild(item);
+        }
+
+        function loadStats() {
+            fetch('stats.json?' + new Date().getTime())
+                .then(res => res.json())
+                .then(data => {
+                    const hw = data.hardware;
+                    document.getElementById('uptime-val').innerText = hw.uptime;
+                    document.getElementById('cpu-temp-val').innerText = hw.cpu_temp;
+                    document.getElementById('gpu-temp-val').innerText = hw.gpu_temp;
+                    document.getElementById('wifi-temp-val').innerText = hw.wifi_temp;
+                    document.getElementById('freq-val').innerText = hw.cpu_freq;
+                    document.getElementById('load-val').innerText = hw.load_avg;
+                    document.getElementById('battery-val').innerText = hw.battery;
+                    document.getElementById('ram-val').innerText = `${hw.ram_used} / ${hw.ram_total}`;
+                    document.getElementById('swap-val').innerText = hw.swap_used;
+                    document.getElementById('disk-free-val').innerText = `${hw.disk_free} (${(100 - parseFloat(hw.disk_percent)).toFixed(1)}%)`;
+
+                    renderStorageBar(data);
+
+                    // Network
+                    const net = data.network || {};
+                    document.getElementById('local-ip-val').innerText = net.local_ip || '—';
+                    document.getElementById('ts-ip-val').innerText = net.tailscale_ip || '—';
+                    document.getElementById('ts-status-val').innerHTML = net.tailscale_status === 'Running' 
+                        ? `<span class="badge badge-active">RUNNING</span>` 
+                        : `<span class="badge badge-inactive">${net.tailscale_status}</span>`;
+                    document.getElementById('ts-dns-val').innerText = net.tailscale_dns || '—';
+
+                    // Services
+                    const servTbody = document.getElementById('services-table');
+                    servTbody.innerHTML = '';
+                    for (const [srv, status] of Object.entries(data.services || {})) {
+                        const tr = document.createElement('tr');
+                        const badgeClass = status === 'active' ? 'badge-active' : 'badge-inactive';
+                        tr.innerHTML = `<td><code>${srv}.service</code></td><td><span class="badge ${badgeClass}">${status.toUpperCase()}</span></td>`;
+                        servTbody.appendChild(tr);
+                    }
+
+                    // Modules Table
+                    const tbody = document.getElementById('module-table');
+                    tbody.innerHTML = '';
+                    
+                    // Add whole project row first
+                    const projTr = document.createElement('tr');
+                    projTr.style.background = '#f9f9f9';
+                    projTr.innerHTML = `<td><strong>[Total sports-analytics project]</strong></td><td><b>${hw.project_total_formatted}</b></td>`;
+                    tbody.appendChild(projTr);
+
+                    data.modules.forEach(mod => {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `<td><code>/${mod.name}/</code></td><td>${mod.size_formatted}</td>`;
+                        tbody.appendChild(tr);
+                    });
+
+                    // Logs
+                    const logContainer = document.getElementById('logs-container');
+                    logContainer.innerHTML = '';
+                    (data.logs || []).forEach(line => {
+                        const div = document.createElement('div');
+                        div.className = 'log-entry';
+                        div.innerText = line;
+                        logContainer.appendChild(div);
+                    });
+
+                    document.getElementById('last-updated').innerText = `Last updated: ${new Date().toLocaleTimeString()}`;
+                })
+                .catch(err => {
+                    console.error('Error loading stats:', err);
+                });
+        }
+
+        function triggerRefresh(wakeGpu = false) {
+            const btn = document.getElementById('refresh-btn');
+            const peekBtn = document.getElementById('peek-btn');
+            btn.disabled = true;
+            peekBtn.disabled = true;
+            btn.innerText = 'Gathering...';
+
+            const url = wakeGpu ? 'api/refresh?wake=1' : 'api/refresh';
+            fetch(url)
+                .then(res => res.json())
+                .then(() => {
+                    loadStats();
+                })
+                .catch(() => {
+                    alert('Failed to trigger refresh endpoint.');
+                })
+                .finally(() => {
+                    btn.disabled = false;
+                    peekBtn.disabled = false;
+                    btn.innerText = 'Refresh Hardware Stats';
+                });
+        }
+
+        loadStats();
+    </script>
+</body>
+</html>

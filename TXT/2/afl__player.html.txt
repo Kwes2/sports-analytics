@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AFL Player Profile | AFL Reference</title>
+    <link rel="stylesheet" href="./styles.css?v=7">
+    <style>
+        .pct-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+        .pct-bar-bg { width: 64px; height: 8px; background: #e4e4e4; border: 1px solid #ccc; display: inline-block; text-align: left; }
+        .pct-bar-fill { height: 100%; display: block; }
+        .pct-high { background: #2e8b57; }
+        .pct-mid  { background: #4a7ebb; }
+        .pct-low  { background: #c95149; }
+        tr.cat-row td { background: #e6e9ef !important; font-weight: bold; text-align: left !important; color: #222; border-top: 1px solid #999; }
+        .bio-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .compare-link-btn {
+            font-size: 12px;
+            font-weight: bold;
+            text-decoration: none;
+            color: #0056b3;
+            border: 1px solid #0056b3;
+            background: #eef4fc;
+            padding: 4px 10px;
+            border-radius: 3px;
+        }
+        .compare-link-btn:hover { background: #0056b3; color: #fff; }
+        .split-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-bottom: 14px;
+        }
+        @media (max-width: 900px) {
+            .split-grid { grid-template-columns: 1fr; }
+        }
+        .panel-box h3 {
+            margin: 0 0 6px 0;
+            font-size: 14px;
+            color: #222;
+        }
+        .mini-bar-bg {
+            width: 80px;
+            height: 8px;
+            background: #e6e6e6;
+            border: 1px solid #ccc;
+            display: inline-block;
+            vertical-align: middle;
+        }
+        .mini-bar-fill {
+            height: 100%;
+            display: block;
+            background: #0056b3;
+        }
+        .mini-bar-out { background: #2e7d32; }
+        .mini-bar-to { background: #c62828; }
+    </style>
+</head>
+<body>
+    <div id="aflHeader"></div>
+    <div id="bioCard" class="bio-card">Loading player profile...</div>
+
+    <div class="page-tabs">
+        <button type="button" class="page-tab active" id="tabProfile">Profile &amp; Percentiles</button>
+        <button type="button" class="page-tab" id="tabCareer">Career Seasons</button>
+        <button type="button" class="page-tab" id="tabLog">Game Log</button>
+        <button type="button" class="page-tab" id="tabPassing">Passing &amp; Sources</button>
+    </div>
+
+    <!-- Tab 1: Profile & Percentiles -->
+    <div id="sectionProfile">
+        <div class="filter-panel">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label for="windowSel">Time Window:</label>
+                    <select id="windowSel">
+                        <option value="current">Current / Latest Season</option>
+                        <option value="career">Career (All Seasons)</option>
+                        <option value="last5w">Last 5 Weeks (35 Days)</option>
+                        <option value="last10w">Last 10 Weeks (70 Days)</option>
+                        <option value="last5g">Last 5 Games Played</option>
+                        <option value="last10g">Last 10 Games Played</option>
+                        <option value="custom">Custom Date Range</option>
+                    </select>
+                </div>
+                <div class="filter-group" id="customDatesWrap" style="display:none;">
+                    <label for="pFrom">From:</label><input type="date" id="pFrom">
+                    <label for="pTo">To:</label><input type="date" id="pTo">
+                </div>
+                <div class="filter-group">
+                    <label for="profileMode">Rate:</label>
+                    <select id="profileMode">
+                        <option value="avg">Per Game</option>
+                        <option value="per100">Per 100% TOG</option>
+                        <option value="total">Span Totals</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="poolMinGp">Percentile Min GP:</label>
+                    <input type="number" id="poolMinGp" value="5" min="1" max="300" style="width: 55px;">
+                </div>
+                <button type="button" id="exportProfileBtn" style="margin-left:auto;">Export CSV</button>
+            </div>
+        </div>
+
+        <div class="status-bar">
+            <span id="profileStatus">Computing percentiles...</span>
+        </div>
+        <div class="table-wrap" style="max-height: 66vh;">
+            <table>
+                <thead>
+                    <tr class="col-row single-head">
+                        <th class="left sticky-col">Stat</th>
+                        <th>Raw Value</th>
+                        <th>League Percentile (0–99)</th>
+                        <th id="posPctHead">Position Percentile (0–99)</th>
+                    </tr>
+                </thead>
+                <tbody id="profileBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Tab 2: Career Seasons -->
+    <div id="sectionCareer" style="display:none;">
+        <div class="filter-panel">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label for="careerMode">Mode:</label>
+                    <select id="careerMode">
+                        <option value="avg">Per-Game Averages</option>
+                        <option value="total">Season Totals</option>
+                        <option value="per100">Per 100% Time on Ground</option>
+                    </select>
+                </div>
+                <button type="button" id="exportCareerBtn" style="margin-left:auto;">Export CSV</button>
+            </div>
+        </div>
+        <div class="table-wrap" style="max-height: 68vh;">
+            <table>
+                <thead id="careerHead"></thead>
+                <tbody id="careerBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Tab 3: Game Log -->
+    <div id="sectionLog" style="display:none;">
+        <div class="filter-panel">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label for="logSeasonSelect">Season:</label>
+                    <select id="logSeasonSelect"></select>
+                </div>
+                <button type="button" id="exportLogBtn" style="margin-left:auto;">Export CSV</button>
+            </div>
+        </div>
+        <div class="table-wrap" style="max-height: 68vh;">
+            <table>
+                <thead id="logHead"></thead>
+                <tbody id="logBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Tab 4: Passing & Possession Sources -->
+    <div id="sectionPassing" style="display:none;">
+        <div class="filter-panel">
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label for="passSeasonSel">Season:</label>
+                    <select id="passSeasonSel"></select>
+                </div>
+                <span id="passStatus" style="color:#555; font-size:12px;">Select a season (2017–2026 AFLM) to view passing links &amp; possession sources.</span>
+            </div>
+        </div>
+
+        <div class="summary-strip" id="passSummary"></div>
+
+        <div class="split-grid">
+            <div class="panel-box">
+                <h3>Possession Sources (How They Get the Ball)</h3>
+                <div class="table-wrap" style="max-height: 36vh;">
+                    <table>
+                        <thead id="passInHead"></thead>
+                        <tbody id="passInBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="panel-box">
+                <h3>Disposal Outcomes (Where It Goes)</h3>
+                <div class="table-wrap" style="max-height: 36vh;">
+                    <table>
+                        <thead id="passOutHead"></thead>
+                        <tbody id="passOutBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="split-grid">
+            <div class="panel-box">
+                <h3>Top Targets (Player &rarr; Teammate)</h3>
+                <div class="table-wrap" style="max-height: 44vh;">
+                    <table>
+                        <thead id="passTargetsHead"></thead>
+                        <tbody id="passTargetsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="panel-box">
+                <h3>Top Suppliers (Teammate &rarr; Player)</h3>
+                <div class="table-wrap" style="max-height: 44vh;">
+                    <table>
+                        <thead id="passSuppliersHead"></thead>
+                        <tbody id="passSuppliersBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="./shared.js?v=7"></script>
+    <script>
+    (function () {
+        AFL.renderNav("players");
+        const params = new URLSearchParams(window.location.search);
+        const targetId = params.get("id");
+
+        const IN_LABELS = {
+            hb_rec: "Handball Receive",
+            kick_mark: "Kick Mark",
+            kick_rec: "Kick Receive (Unmarked)",
+            clearance: "Clearance (Centre / Stoppage)",
+            loose_gbg: "Loose Ground Ball Get",
+            free_for: "Free Kick For",
+            intercept_mark: "Intercept Mark",
+            kick_in: "Kick-In",
+            other: "Other Possession",
+        };
+
+        const OUT_LABELS = {
+            hb_eff: "Handball — Effective",
+            hb_ineff: "Handball — Ineffective",
+            hb_to: "Handball — Turnover / Clanger",
+            kick_eff: "Kick — Effective",
+            kick_ineff: "Kick — Ineffective",
+            kick_to: "Kick — Turnover / Clanger",
+            goal: "Goal",
+            behind: "Behind",
+        };
+
+        let meta, baseColumns, columns, players, playerIdx = -1, playerPos = "";
+        let latestPlayerDate = "", latestPlayerSeason = null;
+        let allStatsBySeason = new Map();
+        let playerLogsBySeason = new Map();
+        let seasonMatchesMap = new Map();
+        let passingCache = new Map();
+        let passingMeta = null;
+        let lastProfileRows = [], lastCareerRows = [], lastLogRows = [];
+
+        // Sort states for Passing Tab tables
+        let inSortKey = "val", inSortDir = "desc";
+        let outSortKey = "val", outSortDir = "desc";
+        let targetSortKey = "total", targetSortDir = "desc";
+        let supplierSortKey = "total", supplierSortDir = "desc";
+
+        let currentPassData = { inList: [], outList: [], targets: [], suppliers: [], yrData: null };
+
+        const windowSel = document.getElementById("windowSel");
+        const profileModeEl = document.getElementById("profileMode");
+        const poolMinGpEl = document.getElementById("poolMinGp");
+        const pFromEl = document.getElementById("pFrom");
+        const pToEl = document.getElementById("pTo");
+        const customWrap = document.getElementById("customDatesWrap");
+        const careerModeEl = document.getElementById("careerMode");
+        const logSeasonEl = document.getElementById("logSeasonSelect");
+        const passSeasonEl = document.getElementById("passSeasonSel");
+
+        function switchTab(tab) {
+            document.getElementById("tabProfile").classList.toggle("active", tab === "profile");
+            document.getElementById("tabCareer").classList.toggle("active", tab === "career");
+            document.getElementById("tabLog").classList.toggle("active", tab === "log");
+            document.getElementById("tabPassing").classList.toggle("active", tab === "passing");
+            document.getElementById("sectionProfile").style.display = tab === "profile" ? "block" : "none";
+            document.getElementById("sectionCareer").style.display = tab === "career" ? "block" : "none";
+            document.getElementById("sectionLog").style.display = tab === "log" ? "block" : "none";
+            document.getElementById("sectionPassing").style.display = tab === "passing" ? "block" : "none";
+            if (tab === "passing") loadPassingTab();
+        }
+
+        function shiftDate(dateStr, deltaDays) {
+            const d = new Date(dateStr + "T00:00:00Z");
+            d.setUTCDate(d.getUTCDate() + deltaDays);
+            return d.toISOString().slice(0, 10);
+        }
+
+        function renderBio() {
+            const p = players[playerIdx];
+            playerPos = p[2] || "";
+            document.title = `${p[1]} | AFL Reference`;
+            const age = AFL.calcAge(p[5], meta.max_date);
+            const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
+            document.getElementById("bioCard").innerHTML = `
+                <div class="bio-top">
+                    <h1 style="margin:0;">${AFL.escapeHtml(p[1])}</h1>
+                    <a class="compare-link-btn" href="./compare.html?a=${encodeURIComponent(p[0])}${compQ}">Compare Player &rarr;</a>
+                </div>
+                <div class="bio-grid">
+                    <div><b>Position:</b> ${AFL.escapeHtml(playerPos || "—")}</div>
+                    <div><b>Jumper Number:</b> ${p[3] ?? "—"}</div>
+                    <div><b>Captain:</b> ${AFL.escapeHtml(p[4] || "No")}</div>
+                    <div><b>Date of Birth:</b> ${AFL.escapeHtml(p[5] || "—")} ${age ? `(${age.toFixed(1)} yrs)` : ""}</div>
+                    <div><b>Height:</b> ${p[6] ? `${p[6]} cm` : "—"}</div>
+                    <div><b>Draft:</b> ${p[7] || "—"} ${AFL.escapeHtml(p[8] || "")} ${p[9] ? `(#${p[9]})` : ""}</div>
+                    <div><b>Debut Year:</b> ${p[10] ?? "—"}</div>
+                    <div><b>Recruited From:</b> ${AFL.escapeHtml(p[11] || "—")}</div>
+                </div>
+            `;
+            document.getElementById("posPctHead").textContent = playerPos
+                ? `Position Percentile (${playerPos})`
+                : "Position Percentile";
+        }
+
+        function pctBadgeHtml(pct) {
+            if (pct === null || pct === undefined) return "&mdash;";
+            const cls = pct >= 75 ? "pct-high" : (pct >= 35 ? "pct-mid" : "pct-low");
+            return `<div class="pct-cell">
+                <span>${pct}</span>
+                <span class="pct-bar-bg"><span class="pct-bar-fill ${cls}" style="width:${pct}%"></span></span>
+            </div>`;
+        }
+
+        function computePercentile(val, poolVals, better) {
+            if (val === null || val === undefined || poolVals.length === 0) return null;
+            if (poolVals.length === 1) return 50;
+            let worseOrEq = 0;
+            for (const ov of poolVals) {
+                if (better === "lower" ? (ov >= val) : (ov <= val)) worseOrEq++;
+            }
+            return Math.round(((worseOrEq - 1) / (poolVals.length - 1)) * 99);
+        }
+
+        function renderProfile() {
+            const win = windowSel.value;
+            const mode = profileModeEl.value;
+            const minPoolGp = Math.max(1, Number(poolMinGpEl.value) || 1);
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const togPos = AFL.STAT_OFFSET + idxMap["tog"];
+
+            let fromDate = meta.min_date, toDate = meta.max_date, lastNGames = null;
+            let windowLabel = "";
+
+            if (win === "current") {
+                fromDate = `${latestPlayerSeason}-01-01`;
+                toDate = `${latestPlayerSeason}-12-31`;
+                windowLabel = `Season ${latestPlayerSeason}`;
+            } else if (win === "career") {
+                fromDate = meta.min_date;
+                toDate = meta.max_date;
+                windowLabel = `Career (${meta.seasons[0]}–${meta.default_season})`;
+            } else if (win === "last5w") {
+                toDate = latestPlayerDate;
+                fromDate = shiftDate(latestPlayerDate, -34);
+                windowLabel = `Last 5 Weeks (${fromDate} to ${toDate})`;
+            } else if (win === "last10w") {
+                toDate = latestPlayerDate;
+                fromDate = shiftDate(latestPlayerDate, -69);
+                windowLabel = `Last 10 Weeks (${fromDate} to ${toDate})`;
+            } else if (win === "last5g") {
+                toDate = latestPlayerDate;
+                lastNGames = 5;
+                windowLabel = `Last 5 Games Played (up to ${toDate})`;
+            } else if (win === "last10g") {
+                toDate = latestPlayerDate;
+                lastNGames = 10;
+                windowLabel = `Last 10 Games Played (up to ${toDate})`;
+            } else {
+                fromDate = pFromEl.value || meta.min_date;
+                toDate = pToEl.value || meta.max_date;
+                windowLabel = `${fromDate} to ${toDate}`;
+            }
+
+            const byPlayerRows = new Map();
+            for (const yr of meta.seasons) {
+                const yrStart = `${yr}-01-01`, yrEnd = `${yr}-12-31`;
+                if (yrEnd < fromDate || yrStart > toDate) continue;
+                const rows = allStatsBySeason.get(yr) || [];
+                for (let i = 0; i < rows.length; i++) {
+                    const r = rows[i];
+                    if (r[2] < fromDate || r[2] > toDate) continue;
+                    if (!r[togPos] || r[togPos] <= 0) continue;
+                    if (!byPlayerRows.has(r[0])) byPlayerRows.set(r[0], []);
+                    byPlayerRows.get(r[0]).push(r);
+                }
+            }
+
+            if (lastNGames !== null) {
+                for (const [pIdx, pRows] of byPlayerRows.entries()) {
+                    pRows.sort((a, b) => a[2].localeCompare(b[2]));
+                    byPlayerRows.set(pIdx, pRows.slice(-lastNGames));
+                }
+            }
+
+            const targetRows = byPlayerRows.get(playerIdx) || [];
+            if (targetRows.length === 0) {
+                document.getElementById("profileStatus").textContent = `No games played in ${windowLabel}.`;
+                document.getElementById("profileBody").innerHTML = "";
+                return;
+            }
+
+            const aggOne = rows => {
+                const sums = new Float64Array(statKeys.length), cnts = new Int32Array(statKeys.length);
+                for (const r of rows) {
+                    for (let s = 0; s < statKeys.length; s++) {
+                        const v = r[AFL.STAT_OFFSET + s];
+                        if (v !== null && v !== undefined) { sums[s] += v; cnts[s]++; }
+                    }
+                }
+                return AFL.computeAggStatsMap(sums, cnts, idxMap, rows.length, mode, columns);
+            };
+
+            const targetAgg = aggOne(targetRows);
+            const leaguePool = [], posPool = [];
+            for (const [pIdx, pRows] of byPlayerRows.entries()) {
+                if (pRows.length < minPoolGp) continue;
+                const agg = (pIdx === playerIdx) ? targetAgg : aggOne(pRows);
+                leaguePool.push(agg);
+                if (playerPos && (players[pIdx][2] || "") === playerPos) posPool.push(agg);
+            }
+
+            document.getElementById("profileStatus").textContent =
+                `${windowLabel} — ${targetRows.length} game(s) played | Comparison pool: ${leaguePool.length} league players, ${posPool.length} ${playerPos || "same-position"} players (Min ${minPoolGp} GP).`;
+
+            const statCols = columns.filter(c => c.group === "avg");
+            let lastCat = "";
+            const htmlParts = [];
+            lastProfileRows = [];
+
+            for (const col of statCols) {
+                if (col.category !== lastCat) {
+                    lastCat = col.category;
+                    htmlParts.push(`<tr class="cat-row"><td colspan="4">${AFL.escapeHtml(lastCat)}</td></tr>`);
+                }
+                const rawVal = targetAgg[col.key];
+                const dec = (mode === "total" && !col.isRate && col.decimals > 0) ? 0 : col.decimals;
+                const rawDisplay = (rawVal === null || rawVal === undefined) ? "&mdash;" : Number(rawVal).toFixed(dec);
+                const lVals = leaguePool.map(x => x[col.key]).filter(v => v !== null && v !== undefined);
+                const pVals = posPool.map(x => x[col.key]).filter(v => v !== null && v !== undefined);
+                const lPct = col.key === "gp" ? null : computePercentile(rawVal, lVals, col.better);
+                const pPct = col.key === "gp" ? null : computePercentile(rawVal, pVals, col.better);
+
+                lastProfileRows.push({ col, rawVal, dec, lPct, pPct });
+                htmlParts.push(`<tr>
+                    <td class="left sticky-col" title="${AFL.escapeHtml(col.tooltip)}">${AFL.escapeHtml(col.label)}</td>
+                    <td><b>${rawDisplay}</b></td>
+                    <td>${pctBadgeHtml(lPct)}</td>
+                    <td>${pctBadgeHtml(pPct)}</td>
+                </tr>`);
+            }
+            document.getElementById("profileBody").innerHTML = htmlParts.join("");
+        }
+
+        function aggregateCareerGroup(rows, statKeys, idxMap, mode) {
+            const sums = new Float64Array(statKeys.length), cnts = new Int32Array(statKeys.length);
+            const teamSet = new Set();
+            for (const r of rows) {
+                teamSet.add(meta.teams[r[3]] || "");
+                for (let s = 0; s < statKeys.length; s++) {
+                    const v = r[AFL.STAT_OFFSET + s];
+                    if (v !== null && v !== undefined) { sums[s] += v; cnts[s]++; }
+                }
+            }
+            const agg = AFL.computeAggStatsMap(sums, cnts, idxMap, rows.length, mode, columns);
+            agg.teams = [...teamSet].filter(Boolean).join(" / ");
+            return agg;
+        }
+
+        function renderCareer() {
+            const mode = careerModeEl.value;
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const statCols = columns.filter(c => c.group === "avg");
+
+            document.getElementById("careerHead").innerHTML = `<tr class="col-row single-head">
+                <th class="left sticky-col">Season</th>
+                <th class="left">Team</th>
+                ${statCols.map(c => `<th data-key="${c.key}">${AFL.escapeHtml(c.label)}</th>`).join("")}
+            </tr>`;
+            AFL.bindTooltipEvents(document.getElementById("careerHead"), new Map(columns.map(c => [c.key, c])));
+
+            const seasons = [...playerLogsBySeason.keys()].sort((a, b) => a - b);
+            const allRows = [];
+            lastCareerRows = [];
+
+            const bodyRows = seasons.map(yr => {
+                const rows = playerLogsBySeason.get(yr);
+                allRows.push(...rows);
+                const agg = aggregateCareerGroup(rows, statKeys, idxMap, mode);
+                lastCareerRows.push({ label: String(yr), agg });
+                return renderCareerRow(String(yr), agg, statCols, mode, false);
+            });
+
+            if (allRows.length > 0) {
+                const totalAgg = aggregateCareerGroup(allRows, statKeys, idxMap, mode);
+                lastCareerRows.push({ label: "Career", agg: totalAgg });
+                bodyRows.push(renderCareerRow("Career", totalAgg, statCols, mode, true));
+            }
+            document.getElementById("careerBody").innerHTML = bodyRows.join("");
+        }
+
+        function renderCareerRow(label, agg, statCols, mode, isTotal) {
+            const cells = statCols.map(col => {
+                const v = agg[col.key];
+                if (v === null || v === undefined) return "<td>&mdash;</td>";
+                const dec = (mode === "total" && !col.isRate && col.decimals > 0) ? 0 : col.decimals;
+                return `<td>${Number(v).toFixed(dec)}</td>`;
+            }).join("");
+            return `<tr class="${isTotal ? "total-row" : ""}">
+                <td class="left sticky-col">${label}</td>
+                <td class="left">${AFL.escapeHtml(agg.teams)}</td>
+                ${cells}
+            </tr>`;
+        }
+
+        function renderMatchLog() {
+            const yr = Number(logSeasonEl.value);
+            const rows = playerLogsBySeason.get(yr) || [];
+            const matches = seasonMatchesMap.get(yr) || [];
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const statCols = columns.filter(c => c.group === "avg" && c.key !== "gp");
+            const customStats = AFL.getCustomStats();
+
+            document.getElementById("logHead").innerHTML = `<tr class="col-row single-head">
+                <th class="left sticky-col">Date</th>
+                <th class="left">Round</th>
+                <th class="left">Team</th>
+                <th class="left">Loc</th>
+                <th class="left">Opponent</th>
+                <th class="left">Result</th>
+                <th class="left">Venue</th>
+                ${statCols.map(c => `<th data-key="${c.key}">${AFL.escapeHtml(c.label)}</th>`).join("")}
+            </tr>`;
+            AFL.bindTooltipEvents(document.getElementById("logHead"), new Map(columns.map(c => [c.key, c])));
+
+            const sorted = [...rows].sort((a, b) => a[2].localeCompare(b[2]));
+            lastLogRows = [];
+            document.getElementById("logBody").innerHTML = sorted.map(r => {
+                const m = matches[r[1]] || [];
+                const roundName = m[3] || "";
+                const resCode = r[8], mar = r[9];
+                let resHtml = "&mdash;", resPlain = "";
+                if (resCode !== null && resCode !== undefined) {
+                    const wlChar = resCode === 1 ? "W" : (resCode === 0 ? "L" : "D");
+                    const wl = resCode === 1 ? '<span class="win-badge">W</span>' : (resCode === 0 ? '<span class="loss-badge">L</span>' : "D");
+                    const scoreStr = (m[9] !== null && m[12] !== null) ? (r[6] === 1 ? `${m[9]}–${m[12]}` : `${m[12]}–${m[9]}`) : "";
+                    resHtml = `${wl} ${scoreStr} (${mar > 0 ? "+" + mar : mar})`;
+                    resPlain = `${wlChar} ${scoreStr} (${mar > 0 ? "+" + mar : mar})`;
+                }
+
+                const vals = AFL.extractSingleGameValues(r, idxMap, baseColumns, customStats);
+                lastLogRows.push({ r, roundName, resPlain, vals });
+
+                const cells = statCols.map(col => {
+                    const v = vals[col.key];
+                    if (v === null || v === undefined) return "<td>&mdash;</td>";
+                    const dec = (col.derived || col.custom || col.isRate) ? col.decimals : 0;
+                    return `<td>${Number(v).toFixed(dec)}</td>`;
+                }).join("");
+
+                return `<tr>
+                    <td class="left sticky-col">${r[2]}</td>
+                    <td class="left">${AFL.escapeHtml(roundName)}</td>
+                    <td class="left">${AFL.escapeHtml(meta.teams[r[3]] || "")}</td>
+                    <td class="left">${r[6] === 1 ? "Home" : "Away"}</td>
+                    <td class="left">${AFL.escapeHtml(meta.teams[r[4]] || "")}</td>
+                    <td class="left">${resHtml}</td>
+                    <td class="left">${AFL.escapeHtml(meta.venues[r[5]] || "")}</td>
+                    ${cells}
+                </tr>`;
+            }).join("");
+        }
+
+        // =============================================================
+        // TAB 4: PASSING & POSSESSION SOURCES
+        // =============================================================
+        async function loadPassingTab() {
+            const statusEl = document.getElementById("passStatus");
+            if (AFL.getComp() === "aflw") {
+                statusEl.textContent = "Passing & source data is currently compiled for AFLM only (2017–2026).";
+                return;
+            }
+            if (!passingMeta) {
+                const mRes = await fetch("./data/web/passing_meta.json", { cache: "no-store" });
+                if (!mRes.ok) {
+                    statusEl.textContent = "Could not load passing_meta.json. Run afl/scripts/build_passing_data.py first.";
+                    return;
+                }
+                passingMeta = await mRes.json();
+                const avail = [...passingMeta.seasons].reverse().filter(y => playerLogsBySeason.has(y));
+                const list = avail.length ? avail : [...passingMeta.seasons].reverse();
+                passSeasonEl.innerHTML = "";
+                list.forEach(y => passSeasonEl.add(new Option(y, y)));
+            }
+
+            const yr = Number(passSeasonEl.value);
+            if (!yr) return;
+            statusEl.textContent = `Loading ${yr} passing network...`;
+
+            let yrData = passingCache.get(yr);
+            if (!yrData) {
+                const res = await fetch(`./data/web/passing_${yr}.json`, { cache: "no-store" });
+                if (!res.ok) {
+                    statusEl.textContent = `No passing data for ${yr}.`;
+                    return;
+                }
+                yrData = await res.json();
+                passingCache.set(yr, yrData);
+            }
+
+            const pRec = yrData.players[targetId];
+            if (!pRec) {
+                statusEl.textContent = `No play-by-play passing records found for this player in ${yr}.`;
+                document.getElementById("passSummary").innerHTML = "";
+                document.getElementById("passInBody").innerHTML = "";
+                document.getElementById("passOutBody").innerHTML = "";
+                document.getElementById("passTargetsBody").innerHTML = "";
+                document.getElementById("passSuppliersBody").innerHTML = "";
+                return;
+            }
+
+            // Prepare list of Sources (IN)
+            const inEntries = Object.entries(pRec.in || {});
+            const inTot = inEntries.reduce((s, [, v]) => s + v, 0);
+            currentPassData.inList = inEntries.map(([k, v]) => ({
+                key: k,
+                label: IN_LABELS[k] || k,
+                val: v,
+                pct: inTot > 0 ? (v / inTot) * 100 : 0,
+            }));
+
+            // Prepare list of Outcomes (OUT)
+            const outEntries = Object.entries(pRec.out || {});
+            const outTot = outEntries.reduce((s, [, v]) => s + v, 0);
+            currentPassData.outList = outEntries.map(([k, v]) => ({
+                key: k,
+                label: OUT_LABELS[k] || k,
+                val: v,
+                pct: outTot > 0 ? (v / outTot) * 100 : 0,
+            }));
+
+            // Prepare Edges
+            const targets = [];
+            const suppliers = [];
+            for (const e of (yrData.edges || [])) {
+                if (e[0] === targetId) {
+                    const pr = yrData.players[e[1]];
+                    targets.push({
+                        pid: pr ? pr.pid : "",
+                        name: pr ? pr.name : e[1],
+                        total: e[3],
+                        kick: e[4],
+                        hb: e[5],
+                        scPct: e[3] > 0 ? (e[6] / e[3]) * 100 : 0,
+                        glPct: e[3] > 0 ? (e[7] / e[3]) * 100 : 0,
+                    });
+                }
+                if (e[1] === targetId) {
+                    const pr = yrData.players[e[0]];
+                    suppliers.push({
+                        pid: pr ? pr.pid : "",
+                        name: pr ? pr.name : e[0],
+                        total: e[3],
+                        kick: e[4],
+                        hb: e[5],
+                        scPct: e[3] > 0 ? (e[6] / e[3]) * 100 : 0,
+                        glPct: e[3] > 0 ? (e[7] / e[3]) * 100 : 0,
+                    });
+                }
+            }
+            currentPassData.targets = targets;
+            currentPassData.suppliers = suppliers;
+            currentPassData.yrData = yrData;
+
+            // Render all 4 tables with sorting
+            renderPassingInTable();
+            renderPassingOutTable();
+            renderPassingTargetsTable();
+            renderPassingSuppliersTable();
+
+            // Render Summary strip
+            const ps = pRec.ps || { pg: 0, pg_sc: 0, pg_gl: 0, pr: 0, pr_sc: 0, pr_gl: 0 };
+            const pgScPct = ps.pg > 0 ? (ps.pg_sc / ps.pg * 100).toFixed(1) + "%" : "—";
+            const pgGlPct = ps.pg > 0 ? (ps.pg_gl / ps.pg * 100).toFixed(1) + "%" : "—";
+            const prScPct = ps.pr > 0 ? (ps.pr_sc / ps.pr * 100).toFixed(1) + "%" : "—";
+            const sortedT = [...targets].sort((a, b) => b.total - a.total);
+            const sortedS = [...suppliers].sort((a, b) => b.total - a.total);
+            const topTarget = sortedT[0] ? `${sortedT[0].name} (${sortedT[0].total})` : "—";
+            const topSupp = sortedS[0] ? `${sortedS[0].name} (${sortedS[0].total})` : "—";
+            const sortedIn = [...currentPassData.inList].sort((a, b) => b.val - a.val);
+            const topSrc = sortedIn[0] ? `${sortedIn[0].label} (${sortedIn[0].pct.toFixed(0)}%)` : "—";
+
+            document.getElementById("passSummary").innerHTML = `
+                <div class="summary-stat"><div class="ss-label">Passes Given (${yr})</div><div class="ss-val">${ps.pg} <span style="font-size:11px; color:#555;">(${pgScPct} score)</span></div></div>
+                <div class="summary-stat"><div class="ss-label">Passes &rarr; Goal %</div><div class="ss-val">${pgGlPct}</div></div>
+                <div class="summary-stat"><div class="ss-label">Passes Received</div><div class="ss-val">${ps.pr} <span style="font-size:11px; color:#555;">(${prScPct} score)</span></div></div>
+                <div class="summary-stat"><div class="ss-label">Primary Source</div><div class="ss-val" style="font-size:12px;">${AFL.escapeHtml(topSrc)}</div></div>
+                <div class="summary-stat"><div class="ss-label">Top Target</div><div class="ss-val" style="font-size:12px;">${AFL.escapeHtml(topTarget)}</div></div>
+                <div class="summary-stat"><div class="ss-label">Top Supplier</div><div class="ss-val" style="font-size:12px;">${AFL.escapeHtml(topSupp)}</div></div>
+            `;
+            statusEl.textContent = `Showing ${yr} passing network (${pRec.gp} PBP games for ${pRec.team}). Click headers to sort tables.`;
+        }
+
+        function renderPassingInTable() {
+            const cols = [
+                { key: "label", label: "Source", left: true, type: "str" },
+                { key: "val", label: "Count", dec: 0 },
+                { key: "pct", label: "Share %", dec: 1 },
+            ];
+            const thead = document.getElementById("passInHead");
+            thead.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const isSort = c.key === inSortKey;
+                const arrow = isSort ? (inSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                return `<th class="${c.left ? "left" : ""} ${isSort ? "sorted" : ""}" data-k="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+
+            thead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    if (inSortKey === k) inSortDir = inSortDir === "desc" ? "asc" : "desc";
+                    else { inSortKey = k; inSortDir = k === "label" ? "asc" : "desc"; }
+                    renderPassingInTable();
+                });
+            });
+
+            const sorted = [...currentPassData.inList].sort((a, b) => {
+                const va = a[inSortKey], vb = b[inSortKey];
+                const cmp = typeof va === "string" ? va.localeCompare(vb) : (va - vb);
+                return inSortDir === "asc" ? cmp : -cmp;
+            });
+
+            document.getElementById("passInBody").innerHTML = sorted.map(x => `<tr>
+                <td class="left">${AFL.escapeHtml(x.label)}</td>
+                <td><b>${x.val}</b></td>
+                <td>${x.pct.toFixed(1)}% <span class="mini-bar-bg"><span class="mini-bar-fill" style="width:${x.pct}%"></span></span></td>
+            </tr>`).join("");
+        }
+
+        function renderPassingOutTable() {
+            const cols = [
+                { key: "label", label: "Outcome", left: true, type: "str" },
+                { key: "val", label: "Count", dec: 0 },
+                { key: "pct", label: "Share %", dec: 1 },
+            ];
+            const thead = document.getElementById("passOutHead");
+            thead.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const isSort = c.key === outSortKey;
+                const arrow = isSort ? (outSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                return `<th class="${c.left ? "left" : ""} ${isSort ? "sorted" : ""}" data-k="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+
+            thead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    if (outSortKey === k) outSortDir = outSortDir === "desc" ? "asc" : "desc";
+                    else { outSortKey = k; outSortDir = k === "label" ? "asc" : "desc"; }
+                    renderPassingOutTable();
+                });
+            });
+
+            const sorted = [...currentPassData.outList].sort((a, b) => {
+                const va = a[outSortKey], vb = b[outSortKey];
+                const cmp = typeof va === "string" ? va.localeCompare(vb) : (va - vb);
+                return outSortDir === "asc" ? cmp : -cmp;
+            });
+
+            document.getElementById("passOutBody").innerHTML = sorted.map(x => {
+                const barCls = x.key.includes("_to") ? "mini-bar-to" : (x.key.includes("_eff") || x.key === "goal" ? "mini-bar-out" : "");
+                return `<tr>
+                    <td class="left">${AFL.escapeHtml(x.label)}</td>
+                    <td><b>${x.val}</b></td>
+                    <td>${x.pct.toFixed(1)}% <span class="mini-bar-bg"><span class="mini-bar-fill ${barCls}" style="width:${x.pct}%"></span></span></td>
+                </tr>`;
+            }).join("");
+        }
+
+        function renderPassingTargetsTable() {
+            const cols = [
+                { key: "name", label: "Target", left: true, type: "str" },
+                { key: "total", label: "Total", dec: 0 },
+                { key: "kick", label: "Kick", dec: 0 },
+                { key: "hb", label: "HB", dec: 0 },
+                { key: "scPct", label: "Score %", dec: 1 },
+                { key: "glPct", label: "Goal %", dec: 1 },
+            ];
+            const thead = document.getElementById("passTargetsHead");
+            thead.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const isSort = c.key === targetSortKey;
+                const arrow = isSort ? (targetSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                return `<th class="${c.left ? "left" : ""} ${isSort ? "sorted" : ""}" data-k="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+
+            thead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    if (targetSortKey === k) targetSortDir = targetSortDir === "desc" ? "asc" : "desc";
+                    else { targetSortKey = k; targetSortDir = k === "name" ? "asc" : "desc"; }
+                    renderPassingTargetsTable();
+                });
+            });
+
+            const sorted = [...currentPassData.targets].sort((a, b) => {
+                const va = a[targetSortKey], vb = b[targetSortKey];
+                const cmp = typeof va === "string" ? va.localeCompare(vb) : (va - vb);
+                return targetSortDir === "asc" ? cmp : -cmp;
+            });
+
+            const linkPlayer = (pid, nm) => pid
+                ? `<a href="./player.html?id=${encodeURIComponent(pid)}">${AFL.escapeHtml(nm)}</a>`
+                : AFL.escapeHtml(nm);
+
+            document.getElementById("passTargetsBody").innerHTML = sorted.slice(0, 30).map(x => `<tr>
+                <td class="left player-cell">${linkPlayer(x.pid, x.name)}</td>
+                <td><b>${x.total}</b></td>
+                <td>${x.kick}</td>
+                <td>${x.hb}</td>
+                <td>${x.scPct.toFixed(1)}%</td>
+                <td>${x.glPct.toFixed(1)}%</td>
+            </tr>`).join("") || `<tr><td colspan="6" class="left" style="color:#777;">No targets (&ge;2 passes) recorded.</td></tr>`;
+        }
+
+        function renderPassingSuppliersTable() {
+            const cols = [
+                { key: "name", label: "Supplier", left: true, type: "str" },
+                { key: "total", label: "Total", dec: 0 },
+                { key: "kick", label: "Kick", dec: 0 },
+                { key: "hb", label: "HB", dec: 0 },
+                { key: "scPct", label: "Score %", dec: 1 },
+                { key: "glPct", label: "Goal %", dec: 1 },
+            ];
+            const thead = document.getElementById("passSuppliersHead");
+            thead.innerHTML = `<tr class="col-row single-head">${cols.map(c => {
+                const isSort = c.key === supplierSortKey;
+                const arrow = isSort ? (supplierSortDir === "desc" ? " &#9660;" : " &#9650;") : "";
+                return `<th class="${c.left ? "left" : ""} ${isSort ? "sorted" : ""}" data-k="${c.key}">${AFL.escapeHtml(c.label)}${arrow}</th>`;
+            }).join("")}</tr>`;
+
+            thead.querySelectorAll("th[data-k]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.k;
+                    if (supplierSortKey === k) supplierSortDir = supplierSortDir === "desc" ? "asc" : "desc";
+                    else { supplierSortKey = k; supplierSortDir = k === "name" ? "asc" : "desc"; }
+                    renderPassingSuppliersTable();
+                });
+            });
+
+            const sorted = [...currentPassData.suppliers].sort((a, b) => {
+                const va = a[supplierSortKey], vb = b[supplierSortKey];
+                const cmp = typeof va === "string" ? va.localeCompare(vb) : (va - vb);
+                return supplierSortDir === "asc" ? cmp : -cmp;
+            });
+
+            const linkPlayer = (pid, nm) => pid
+                ? `<a href="./player.html?id=${encodeURIComponent(pid)}">${AFL.escapeHtml(nm)}</a>`
+                : AFL.escapeHtml(nm);
+
+            document.getElementById("passSuppliersBody").innerHTML = sorted.slice(0, 30).map(x => `<tr>
+                <td class="left player-cell">${linkPlayer(x.pid, x.name)}</td>
+                <td><b>${x.total}</b></td>
+                <td>${x.kick}</td>
+                <td>${x.hb}</td>
+                <td>${x.scPct.toFixed(1)}%</td>
+                <td>${x.glPct.toFixed(1)}%</td>
+            </tr>`).join("") || `<tr><td colspan="6" class="left" style="color:#777;">No suppliers (&ge;2 passes) recorded.</td></tr>`;
+        }
+
+        async function boot() {
+            const core = await AFL.loadCore();
+            meta = core.meta; baseColumns = core.columns; players = core.players;
+            columns = AFL.getMergedColumns(baseColumns);
+
+            playerIdx = players.findIndex(p => p[0] === targetId);
+            if (playerIdx === -1) {
+                document.getElementById("bioCard").textContent = "Player not found.";
+                return;
+            }
+            renderBio();
+
+            await Promise.all(meta.seasons.map(async yr => {
+                const [stats, matches] = await Promise.all([AFL.loadSeasonStats(yr), AFL.loadSeasonMatches(yr)]);
+                allStatsBySeason.set(yr, stats);
+                seasonMatchesMap.set(yr, matches);
+                const pRows = stats.filter(r => r[0] === playerIdx);
+                if (pRows.length > 0) playerLogsBySeason.set(yr, pRows);
+            }));
+
+            const seasons = [...playerLogsBySeason.keys()].sort((a, b) => b - a);
+            latestPlayerSeason = seasons[0] || meta.default_season;
+            const latestRows = playerLogsBySeason.get(latestPlayerSeason) || [];
+            latestPlayerDate = latestRows.length ? latestRows.map(r => r[2]).sort().pop() : meta.max_date;
+
+            windowSel.options[0].textContent = latestPlayerSeason === meta.default_season
+                ? `Current Season (${latestPlayerSeason})`
+                : `Latest Season Played (${latestPlayerSeason})`;
+
+            pFromEl.min = meta.min_date; pFromEl.max = meta.max_date;
+            pToEl.min = meta.min_date; pToEl.max = meta.max_date;
+            pFromEl.value = `${latestPlayerSeason}-01-01`;
+            pToEl.value = latestPlayerDate;
+
+            seasons.forEach(yr => logSeasonEl.add(new Option(yr, yr)));
+
+            document.getElementById("tabProfile").addEventListener("click", () => switchTab("profile"));
+            document.getElementById("tabCareer").addEventListener("click", () => switchTab("career"));
+            document.getElementById("tabLog").addEventListener("click", () => switchTab("log"));
+            document.getElementById("tabPassing").addEventListener("click", () => switchTab("passing"));
+            passSeasonEl.addEventListener("change", loadPassingTab);
+
+            windowSel.addEventListener("change", () => {
+                const v = windowSel.value;
+                customWrap.style.display = v === "custom" ? "flex" : "none";
+                if (v === "last5w" || v === "last5g") poolMinGpEl.value = "2";
+                else if (v === "last10w" || v === "last10g") poolMinGpEl.value = "3";
+                else if (v === "career") poolMinGpEl.value = "10";
+                else poolMinGpEl.value = "5";
+                renderProfile();
+            });
+
+            [profileModeEl, poolMinGpEl, pFromEl, pToEl].forEach(el => el.addEventListener("change", renderProfile));
+            careerModeEl.addEventListener("change", renderCareer);
+            logSeasonEl.addEventListener("change", renderMatchLog);
+
+            document.getElementById("exportProfileBtn").addEventListener("click", () => {
+                const mode = profileModeEl.value;
+                const rows = lastProfileRows.map(x => [
+                    x.col.label,
+                    AFL.formatCsvNum(x.rawVal, x.col, x.dec, mode),
+                    x.lPct ?? "",
+                    x.pPct ?? "",
+                ]);
+                AFL.downloadCsv(`${players[playerIdx][1]}_profile_${windowSel.value}.csv`, ["Stat", "Value", "League_Pct", "Pos_Pct"], rows);
+            });
+
+            document.getElementById("exportCareerBtn").addEventListener("click", () => {
+                const mode = careerModeEl.value;
+                const statCols = columns.filter(c => c.group === "avg");
+                const rows = lastCareerRows.map(x => [
+                    x.label, x.agg.teams,
+                    ...statCols.map(c => AFL.formatCsvNum(x.agg[c.key], c, mode === "total" && !c.isRate && c.decimals > 0 ? 0 : c.decimals, mode))
+                ]);
+                AFL.downloadCsv(`${players[playerIdx][1]}_career.csv`, ["Season", "Team", ...statCols.map(c => c.label)], rows);
+            });
+
+            document.getElementById("exportLogBtn").addEventListener("click", () => {
+                const statCols = columns.filter(c => c.group === "avg" && c.key !== "gp");
+                const rows = lastLogRows.map(x => [
+                    x.r[2], x.roundName, meta.teams[x.r[3]] || "", x.r[6] === 1 ? "Home" : "Away",
+                    meta.teams[x.r[4]] || "", x.resPlain, meta.venues[x.r[5]] || "",
+                    ...statCols.map(c => AFL.formatCsvNum(x.vals[c.key], c, (c.derived || c.custom || c.isRate) ? c.decimals : 0))
+                ]);
+                AFL.downloadCsv(`${players[playerIdx][1]}_${logSeasonEl.value}_log.csv`, ["Date", "Round", "Team", "Loc", "Opponent", "Result", "Venue", ...statCols.map(c => c.label)], rows);
+            });
+
+            renderProfile();
+            renderCareer();
+            if (seasons.length > 0) renderMatchLog();
+        }
+        boot();
+    })();
+    </script>
+</body>
+</html>

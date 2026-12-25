@@ -1,0 +1,1822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AFL Matches, Charts &amp; Chains | AFL Reference</title>
+    <link rel="stylesheet" href="./styles.css?v=7">
+    <style>
+        .worm-panel {
+            border: 1px solid #999;
+            background: #fafafa;
+            padding: 12px 14px;
+            margin-bottom: 12px;
+        }
+        .worm-meta-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 6px 16px;
+            font-size: 12px;
+            margin-bottom: 10px;
+        }
+        .q-table {
+            width: auto !important;
+            border: 1px solid #aaa;
+            margin-bottom: 4px;
+            background: #fff;
+        }
+        .q-table th, .q-table td {
+            padding: 4px 10px;
+            border-bottom: 1px solid #ddd;
+            border-right: 1px solid #eee;
+        }
+        .q-table th { background: #eee; font-weight: bold; }
+
+        .chart-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 14px;
+            align-items: center;
+            background: #eaeaea;
+            border: 1px solid #ccc;
+            padding: 7px 10px;
+            margin-bottom: 10px;
+            font-size: 12px;
+        }
+        .chart-toolbar .tb-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .chart-toolbar label { font-weight: bold; color: #333; }
+        .chart-toolbar input[type="color"] {
+            width: 24px;
+            height: 22px;
+            border: 1px solid #888;
+            padding: 0;
+            background: none;
+            cursor: pointer;
+        }
+
+        .chart-viewport {
+            position: relative;
+            border: 1px solid #aaa;
+            padding: 6px;
+            overflow-x: auto;
+            margin-bottom: 10px;
+            background-image: linear-gradient(45deg, #f3f3f3 25%, transparent 25%),
+                              linear-gradient(-45deg, #f3f3f3 25%, transparent 25%),
+                              linear-gradient(45deg, transparent 75%, #f3f3f3 75%),
+                              linear-gradient(-45deg, transparent 75%, #f3f3f3 75%);
+            background-size: 16px 16px;
+            background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+        }
+
+        tbody tr.active-match-row td,
+        tbody tr.active-match-row td.sticky-col {
+            background-color: #dbeafe !important;
+        }
+
+        .pbp-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            background: #f2f2f2;
+            border: 1px solid #ccc;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+            font-size: 12px;
+        }
+        .pbp-toolbar select, .pbp-toolbar input {
+            font-size: 12px;
+            padding: 3px 6px;
+        }
+
+        .badge-tag {
+            display: inline-block;
+            padding: 1px 6px;
+            border-radius: 3px;
+            font-size: 11px;
+            margin-right: 4px;
+            background: #f0f0f0;
+            border: 1px solid #ddd;
+        }
+        .badge-goal { background: #d4edda; color: #155724; font-weight: bold; border-color: #c3e6cb; }
+        .badge-behind { background: #fff3cd; color: #856404; border-color: #ffeeba; }
+        .badge-turnover { background: #f8d7da; color: #721c24; border-color: #f5c6cb; }
+        .badge-clearance { background: #d1ecf1; color: #0c5460; border-color: #bee5eb; }
+        .badge-f50 { background: #e8e0f5; color: #3d2268; border-color: #cbbbe8; }
+
+        /* 4-Zone Disposal Heatmap Bar */
+        .zone-bar {
+            display: flex;
+            width: 110px;
+            height: 14px;
+            border: 1px solid #888;
+            border-radius: 2px;
+            overflow: hidden;
+            background: #f0f0f0;
+        }
+        .zone-seg { height: 100%; }
+        .zone-d50 { background: #28a745; }
+        .zone-dm  { background: #17a2b8; }
+        .zone-am  { background: #ffc107; }
+        .zone-a50 { background: #dc3545; }
+
+        .zone-legend {
+            display: none;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 11px;
+            color: #444;
+            background: #f7f7f7;
+            border: 1px solid #ccc;
+            padding: 5px 10px;
+            margin-bottom: 8px;
+        }
+        .zone-legend-swatch {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            margin-right: 4px;
+            vertical-align: middle;
+            border: 1px solid rgba(0,0,0,0.2);
+        }
+
+        /* Scoring Chain Specific Styles */
+        .chain-card {
+            border: 1px solid #ccc;
+            background: #fff;
+            padding: 10px 14px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s;
+        }
+        .chain-card:hover {
+            background: #fbfdff;
+            border-color: #999;
+        }
+        .chain-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            font-size: 13px;
+        }
+        .chain-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .chain-meta {
+            font-size: 12px;
+            color: #666;
+        }
+        .chain-steps {
+            display: none;
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px dashed #ddd;
+            font-size: 12px;
+            line-height: 1.6;
+        }
+        .chain-step-item {
+            display: inline-flex;
+            align-items: center;
+            background: #f4f4f4;
+            border: 1px solid #ddd;
+            padding: 2px 7px;
+            margin: 2px 4px 2px 0;
+            border-radius: 3px;
+        }
+        .chain-step-arrow {
+            color: #888;
+            margin-right: 4px;
+            font-weight: bold;
+        }
+
+        #wormTooltip {
+            position: fixed;
+            display: none;
+            z-index: 9999;
+            background: #222;
+            color: #fff;
+            padding: 6px 10px;
+            font-size: 12px;
+            line-height: 1.4;
+            pointer-events: none;
+            border: 1px solid #000;
+            box-shadow: 2px 2px 6px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body>
+    <div id="aflHeader"></div>
+    <h1>Matches, Charts &amp; Scoring Chains</h1>
+    <p class="subtitle">Browse match results, sort by Game Rating or Comeback, and explore Score Worms, Box Scores (with Zone Heatmaps &amp; SuperCoach), Play-by-Play, and Scoring Chains.</p>
+
+    <div class="filter-panel">
+        <div class="filter-row">
+            <div class="filter-group"><label for="seasonSel">Season:</label><select id="seasonSel"></select></div>
+            <div class="filter-group"><label for="roundSel">Round:</label><select id="roundSel"><option value="ALL">All Rounds</option></select></div>
+            <div class="filter-group"><label for="teamSel">Team:</label><select id="teamSel"><option value="ALL">All Teams</option></select></div>
+            <div class="filter-group">
+                <label for="maxRowsSel">Show:</label>
+                <select id="maxRowsSel">
+                    <option value="250" selected>Top 250</option>
+                    <option value="500">Top 500</option>
+                    <option value="99999">All Rows</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <span id="schedStatus">Loading season...</span>
+    </div>
+
+    <div class="table-wrap" style="max-height: 44vh; margin-bottom: 16px;">
+        <table>
+            <thead>
+                <tr class="col-row single-head" id="schedHead">
+                    <th class="sticky-col" style="width:36px;">#</th>
+                    <th class="left" data-s="date">Date</th>
+                    <th class="left" data-s="round">Round</th>
+                    <th class="left" data-s="home">Home Team</th>
+                    <th>Home</th>
+                    <th class="left" data-s="away">Away Team</th>
+                    <th>Away</th>
+                    <th data-s="margin" data-key="margin">Margin</th>
+                    <th data-s="lc" data-key="lc">Lead Changes</th>
+                    <th data-s="cb" data-key="cb">Comeback</th>
+                    <th data-s="ten" data-key="ten">Tension</th>
+                    <th data-s="dra" data-key="dra">Drama</th>
+                    <th data-s="gr" data-key="gr">Game Rating</th>
+                    <th class="left" data-s="venue">Venue</th>
+                    <th>Details</th>
+                </tr>
+            </thead>
+            <tbody id="schedBody"></tbody>
+        </table>
+    </div>
+
+    <div id="boxWrap" style="display:none;">
+        <h2 id="boxTitle">Match Details</h2>
+
+        <div class="worm-panel" id="matchSummaryPanel" style="display:none;">
+            <div class="worm-meta-grid" id="wormMeta"></div>
+            <table class="q-table" id="quarterTable"></table>
+        </div>
+
+        <div class="page-tabs">
+            <button type="button" class="page-tab active" id="tabCharts" onclick="window.__switchDetailTab('charts')">Charts (Worm &amp; WP)</button>
+            <button type="button" class="page-tab" id="tabBoxScore" onclick="window.__switchDetailTab('box')">Box Score</button>
+            <button type="button" class="page-tab" id="tabPbp" onclick="window.__switchDetailTab('pbp')">Play-by-Play Stream</button>
+            <button type="button" class="page-tab" id="tabChains" onclick="window.__switchDetailTab('chains')">Scoring Chains</button>
+        </div>
+
+        <!-- Tab 1: Charts -->
+        <div id="sectionCharts">
+            <div id="chartsEmptyMsg" style="display:none; color:#666; padding:12px;">No score worm data available for this match.</div>
+            <div id="chartsBody">
+                <div class="chart-toolbar">
+                    <div class="tb-group">
+                        <label for="chartViewMode">Display:</label>
+                        <select id="chartViewMode">
+                            <option value="overlay" selected>Overlay (Same Graph)</option>
+                            <option value="both">Both (Stacked)</option>
+                            <option value="worm">Score Worm Only</option>
+                            <option value="wp">Win Probability Only</option>
+                        </select>
+                    </div>
+
+                    <div class="tb-group">
+                        <label for="chartBgMode">Background:</label>
+                        <select id="chartBgMode">
+                            <option value="transparent" selected>Transparent</option>
+                            <option value="white">White</option>
+                            <option value="grey">Light Grey</option>
+                            <option value="dark">Dark Theme</option>
+                            <option value="black">OLED Black</option>
+                        </select>
+                    </div>
+
+                    <div class="tb-group">
+                        <label><input type="checkbox" id="shadeWormCheck" checked> Shade Margin</label>
+                        <label><input type="checkbox" id="shadeWpCheck"> Shade Win Prob</label>
+                        <label><input type="checkbox" id="showDotsCheck"> Show Dots</label>
+                    </div>
+
+                    <div class="tb-group">
+                        <label for="fontSizeSelect">Font Size:</label>
+                        <select id="fontSizeSelect">
+                            <option value="10">10px</option>
+                            <option value="12">12px</option>
+                            <option value="14">14px</option>
+                            <option value="16">16px</option>
+                            <option value="18" selected>18px</option>
+                            <option value="20">20px</option>
+                        </select>
+                    </div>
+
+                    <div class="tb-group">
+                        <label for="labelPosSelect">Team Labels:</label>
+                        <select id="labelPosSelect">
+                            <option value="inside">Inside Plot</option>
+                            <option value="outside" selected>Top &amp; Bottom</option>
+                            <option value="none">Hidden</option>
+                        </select>
+                    </div>
+
+                    <div class="tb-group">
+                        <label for="homeColorPick"><span id="homeColorLabel">Home</span>:</label>
+                        <input type="color" id="homeColorPick" value="#0a2954">
+                    </div>
+
+                    <div class="tb-group">
+                        <label for="awayColorPick"><span id="awayColorLabel">Away</span>:</label>
+                        <input type="color" id="awayColorPick" value="#ed171f">
+                    </div>
+
+                    <div class="tb-group">
+                        <label for="textColorPick">Text:</label>
+                        <input type="color" id="textColorPick" value="#222222">
+                    </div>
+
+                    <div class="tb-group">
+                        <label for="gridColorPick">Grid:</label>
+                        <input type="color" id="gridColorPick" value="#cccccc">
+                    </div>
+
+                    <div class="tb-group">
+                        <button type="button" id="exportPngBtn" style="font-weight:bold;">Export PNG</button>
+                        <button type="button" id="exportSvgBtn">Export SVG</button>
+                    </div>
+                </div>
+
+                <div id="wormWrap" style="display:none;">
+                    <div class="chart-viewport" id="wormChart"></div>
+                </div>
+
+                <div id="wpWrap" style="display:none;">
+                    <div class="chart-viewport" id="wpChart"></div>
+                </div>
+
+                <div id="overlayWrap">
+                    <div class="chart-viewport" id="overlayChart"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab 2: Box Score -->
+        <div id="sectionBoxScore" style="display:none;">
+            <div class="zone-legend" id="zoneLegend">
+                <b>Disposal Zone Key (hover any bar for exact counts):</b>
+                <span><span class="zone-legend-swatch zone-d50"></span>DEF 50</span>
+                <span><span class="zone-legend-swatch zone-dm"></span>DEF MID</span>
+                <span><span class="zone-legend-swatch zone-am"></span>FWD MID</span>
+                <span><span class="zone-legend-swatch zone-a50"></span>FWD 50</span>
+            </div>
+            <div class="table-wrap" style="max-height: 60vh;">
+                <table>
+                    <thead id="boxHead"></thead>
+                    <tbody id="boxBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Tab 3: Play-by-Play -->
+        <div id="sectionPbp" style="display:none;">
+            <div class="pbp-toolbar">
+                <div class="filter-group">
+                    <label for="pbpQuarterSel">Quarter:</label>
+                    <select id="pbpQuarterSel">
+                        <option value="ALL">All Quarters</option>
+                        <option value="1">Q1</option>
+                        <option value="2">Q2</option>
+                        <option value="3">Q3</option>
+                        <option value="4">Q4</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="pbpTeamSel">Team:</label>
+                    <select id="pbpTeamSel"><option value="ALL">Both Teams</option></select>
+                </div>
+                <div class="filter-group">
+                    <label for="pbpEventSel">Event Type:</label>
+                    <select id="pbpEventSel">
+                        <option value="ALL">All Events</option>
+                        <option value="scoring">Scoring (Goals, Behinds, Shots)</option>
+                        <option value="f50">Forward-50 (F50 Marks, Tackles, Shots)</option>
+                        <option value="disposals">Disposals (Kicks &amp; Handballs)</option>
+                        <option value="clearances">Clearances</option>
+                        <option value="turnovers">Turnovers &amp; Clangers</option>
+                        <option value="tackles">Tackles</option>
+                        <option value="marks">Marks</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="pbpSearch">Player:</label>
+                    <input type="text" id="pbpSearch" placeholder="Filter by player...">
+                </div>
+                <span id="pbpCount" style="margin-left:auto; color:#666;">Loading events...</span>
+            </div>
+
+            <div class="table-wrap" style="max-height: 58vh;">
+                <table>
+                    <thead>
+                        <tr class="col-row single-head">
+                            <th style="width: 72px;">Clock</th>
+                            <th class="left" style="width: 145px;">Team</th>
+                            <th class="left" style="width: 185px;">Player</th>
+                            <th class="left">Action / Events</th>
+                            <th style="width: 115px;">Score (Margin)</th>
+                            <th style="width: 90px;" id="pbpWpHeader">Home WP%</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pbpBody">
+                        <tr><td colspan="6">Select a match to view play-by-play.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Tab 4: Scoring Chains -->
+        <div id="sectionChains" style="display:none;">
+            <div class="pbp-toolbar">
+                <div class="filter-group">
+                    <label for="chainTypeSel">Score Type:</label>
+                    <select id="chainTypeSel" onchange="window.__filterChains()">
+                        <option value="ALL">All Scores (Goals &amp; Behinds)</option>
+                        <option value="goal">Goals Only</option>
+                        <option value="behind">Behinds Only</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="chainSourceSel">Launch Source:</label>
+                    <select id="chainSourceSel" onchange="window.__filterChains()">
+                        <option value="ALL">All Launch Sources</option>
+                        <option value="Centre Clearance">Centre Clearance</option>
+                        <option value="Stoppage Clearance">Stoppage Clearance</option>
+                        <option value="Turnover / Intercept">Turnover / Intercept</option>
+                        <option value="Kick-In">Kick-In</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="chainTeamSel">Team:</label>
+                    <select id="chainTeamSel" onchange="window.__filterChains()"><option value="ALL">Both Teams</option></select>
+                </div>
+                <span id="chainsCount" style="margin-left:auto; color:#666;">Loading chains...</span>
+            </div>
+
+            <div id="chainsContainer" style="max-height: 58vh; overflow-y:auto; padding-right:4px;">
+                <div style="color:#777; padding:12px;">Select a match to view scoring chains.</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="wormTooltip"></div>
+
+    <script src="./shared.js?v=7"></script>
+    <script>
+    (function () {
+        AFL.renderNav("schedule");
+
+        const SCHED_TOOLTIPS = new Map([
+            ["margin", { label: "Final Margin", category: "Match Summary", better: "neutral", tooltip: "Absolute final score difference between the two teams in points." }],
+            ["lc", { label: "Lead Changes", category: "Match Flow", better: "higher", tooltip: "Number of times the lead changed hands during the match (ignoring ties)." }],
+            ["cb", { label: "Comeback", category: "Match Flow", better: "higher", tooltip: "Largest points deficit overcome by the winning side at any point in the match." }],
+            ["ten", { label: "Tension (0–100)", category: "Excitement Metrics", better: "higher", tooltip: "Measures how live and threatened the result remained throughout the match, using Live Goal Leverage (how much a 6-point goal swings Win Probability at the current scoreboard & clock)." }],
+            ["dra", { label: "Drama (0–100)", category: "Excitement Metrics", better: "higher", tooltip: "Measures total Win Probability swings across all scoring events, weighted by closeness to 50% (back-and-forth lead flips and late comebacks score highest; junk-time goals score near zero)." }],
+            ["gr", { label: "Game Rating (0–100)", category: "Excitement Metrics", better: "higher", tooltip: "Overall match quality/excitement score combining 55% Drama (swings & lead flips) + 45% Tension (sustained live goal leverage)." }],
+        ]);
+
+        const CLUB_COLORS = {
+            "Adelaide Crows":         { primary: "#002b5c", alt: "#ffd200" },
+            "Adelaide":               { primary: "#002b5c", alt: "#ffd200" },
+            "Brisbane Lions":         { primary: "#7c003e", alt: "#0055a3" },
+            "Carlton":                { primary: "#0a2954", alt: "#6c9bd2" },
+            "Collingwood":            { primary: "#111111", alt: "#707070" },
+            "Essendon":               { primary: "#cc2031", alt: "#111111" },
+            "Fremantle":              { primary: "#532d8e", alt: "#008080" },
+            "Geelong Cats":           { primary: "#1c3c63", alt: "#5b88b8" },
+            "Geelong":                { primary: "#1c3c63", alt: "#5b88b8" },
+            "Gold Coast SUNS":        { primary: "#e11b22", alt: "#e6b800" },
+            "Gold Coast":             { primary: "#e11b22", alt: "#e6b800" },
+            "GWS GIANTS":             { primary: "#f47920", alt: "#333333" },
+            "Greater Western Sydney": { primary: "#f47920", alt: "#333333" },
+            "Hawthorn":               { primary: "#4d2004", alt: "#f2b705" },
+            "Melbourne":              { primary: "#0d224e", alt: "#cc2031" },
+            "North Melbourne":        { primary: "#003ca6", alt: "#5a92e0" },
+            "Port Adelaide":          { primary: "#008aab", alt: "#111111" },
+            "Richmond":               { primary: "#e6b800", alt: "#111111" },
+            "St Kilda":               { primary: "#ed1b24", alt: "#111111" },
+            "Sydney Swans":           { primary: "#ed171f", alt: "#ff6b6b" },
+            "Sydney":                 { primary: "#ed171f", alt: "#ff6b6b" },
+            "West Coast Eagles":      { primary: "#003087", alt: "#f2a900" },
+            "West Coast":             { primary: "#003087", alt: "#f2a900" },
+            "Western Bulldogs":       { primary: "#014896", alt: "#d62828" },
+        };
+
+        const BG_DEFAULTS = {
+            transparent: { bg: "transparent", text: "#222222", grid: "#cccccc", band: "none" },
+            white:       { bg: "#ffffff", text: "#222222", grid: "#e5e5e5", band: "#f7f7f7" },
+            grey:        { bg: "#f4f4f4", text: "#222222", grid: "#dcdcdc", band: "#eaeaea" },
+            dark:        { bg: "#1e1e1e", text: "#eeeeee", grid: "#383838", band: "#272727" },
+            black:       { bg: "#000000", text: "#f2f2f2", grid: "#292929", band: "#111111" },
+        };
+
+        let meta, columns, players, wpFormula = null;
+        let allLoadedItems = [];
+        let activeMatchItem = null;
+        let activeMatchKey = null;
+        let loadSeq = 0;
+        let sortKey = "date", sortDir = "asc";
+        const BOX_KEYS = ["tog","disp","k","hb","mk","cm","g","b","tk","cl","cp","up","i50","r50","int","mg","pa","ho","af","rat"];
+
+        const zonesMatchCache = new Map();
+        async function loadSeasonZonesMatch(yr) {
+            if (AFL.getComp() === "aflw") return null;
+            if (zonesMatchCache.has(yr)) return zonesMatchCache.get(yr);
+            try {
+                const res = await fetch(`./data/web/zones_match_${yr}.json`, { cache: "no-store" });
+                if (!res.ok) {
+                    zonesMatchCache.set(yr, null);
+                    return null;
+                }
+                const d = await res.json();
+                zonesMatchCache.set(yr, d);
+                return d;
+            } catch {
+                zonesMatchCache.set(yr, null);
+                return null;
+            }
+        }
+
+        function renderZoneBarHtml(zArr) {
+            if (!zArr) return "&mdash;";
+            const [d50, dm, am, a50] = zArr;
+            const tot = d50 + dm + am + a50;
+            if (tot <= 0) return "&mdash;";
+            const p1 = (d50 / tot) * 100;
+            const p2 = (dm / tot) * 100;
+            const p3 = (am / tot) * 100;
+            const p4 = (a50 / tot) * 100;
+            const title = `DEF 50: ${d50} (${p1.toFixed(0)}%) | DEF MID: ${dm} (${p2.toFixed(0)}%) | FWD MID: ${am} (${p3.toFixed(0)}%) | FWD 50: ${a50} (${p4.toFixed(0)}%)`;
+            return `<div class="zone-bar" title="${AFL.escapeHtml(title)}">
+                ${d50 > 0 ? `<div class="zone-seg zone-d50" style="width:${p1}%"></div>` : ""}
+                ${dm  > 0 ? `<div class="zone-seg zone-dm"  style="width:${p2}%"></div>` : ""}
+                ${am  > 0 ? `<div class="zone-seg zone-am"  style="width:${p3}%"></div>` : ""}
+                ${a50 > 0 ? `<div class="zone-seg zone-a50" style="width:${p4}%"></div>` : ""}
+            </div>`;
+        }
+
+        // Play-by-Play & Chains State
+        let pbpEvents = [];
+        let pbpPlayersMap = {};
+        let pbpSquadMap = {};
+        let pbpScoreLookup = null;
+        let parsedChains = [];
+
+        const tb = {
+            viewMode: document.getElementById("chartViewMode"),
+            bgMode: document.getElementById("chartBgMode"),
+            shadeWorm: document.getElementById("shadeWormCheck"),
+            shadeWp: document.getElementById("shadeWpCheck"),
+            showDots: document.getElementById("showDotsCheck"),
+            fontSize: document.getElementById("fontSizeSelect"),
+            labelPos: document.getElementById("labelPosSelect"),
+            homeColor: document.getElementById("homeColorPick"),
+            awayColor: document.getElementById("awayColorPick"),
+            textColor: document.getElementById("textColorPick"),
+            gridColor: document.getElementById("gridColorPick"),
+            homeLabel: document.getElementById("homeColorLabel"),
+            awayLabel: document.getElementById("awayColorLabel"),
+            wormWrap: document.getElementById("wormWrap"),
+            wpWrap: document.getElementById("wpWrap"),
+            overlayWrap: document.getElementById("overlayWrap"),
+        };
+
+        window.__switchDetailTab = function (tab) {
+            document.getElementById("tabCharts").classList.toggle("active", tab === "charts");
+            document.getElementById("tabBoxScore").classList.toggle("active", tab === "box");
+            document.getElementById("tabPbp").classList.toggle("active", tab === "pbp");
+            document.getElementById("tabChains").classList.toggle("active", tab === "chains");
+
+            document.getElementById("sectionCharts").style.display = tab === "charts" ? "block" : "none";
+            document.getElementById("sectionBoxScore").style.display = tab === "box" ? "block" : "none";
+            document.getElementById("sectionPbp").style.display = tab === "pbp" ? "block" : "none";
+            document.getElementById("sectionChains").style.display = tab === "chains" ? "block" : "none";
+        };
+
+        function hexToRgb(hex) {
+            const h = hex.replace("#", "");
+            return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+        }
+
+        function colorDistance(c1, c2) {
+            const [r1, g1, b1] = hexToRgb(c1), [r2, g2, b2] = hexToRgb(c2);
+            return Math.sqrt((r1 - r2) ** 2 + (g1 - g2) ** 2 + (b1 - b2) ** 2);
+        }
+
+        function assignClubColors(ht, at) {
+            const hObj = CLUB_COLORS[ht] || { primary: "#1a65b8", alt: "#5b9bd5" };
+            const aObj = CLUB_COLORS[at] || { primary: "#c93b3b", alt: "#f28e2b" };
+            let hCol = hObj.primary;
+            let aCol = aObj.primary;
+            if (colorDistance(hCol, aCol) < 95) aCol = aObj.alt;
+            tb.homeColor.value = hCol;
+            tb.awayColor.value = aCol;
+        }
+
+        async function loadWpFormula() {
+            if (wpFormula) return wpFormula;
+            try {
+                const res = await fetch("./data/web/wp_formula.json");
+                if (res.ok) return await res.json();
+            } catch {}
+            return null;
+        }
+
+        const wormsCache = new Map();
+        async function loadSeasonWorms(yr) {
+            if (wormsCache.has(yr)) return wormsCache.get(yr);
+            try {
+                const comp = AFL.getComp();
+                const base = comp === "aflw" ? "./data/web_aflw" : "./data/web";
+                const tag = meta.built_at ? `?v=${encodeURIComponent(meta.built_at)}` : "";
+                const res = await fetch(`${base}/worms_${yr}.json${tag}`);
+                if (!res.ok) return null;
+                const d = await res.json();
+                wormsCache.set(yr, d);
+                return d;
+            } catch {
+                return null;
+            }
+        }
+
+        async function loadSeasonData() {
+            const mySeq = ++loadSeq;
+            const sVal = document.getElementById("seasonSel").value;
+            const years = sVal === "ALL" ? [...meta.seasons] : [Number(sVal)];
+
+            const roundSel = document.getElementById("roundSel");
+            const teamSel = document.getElementById("teamSel");
+            const statusEl = document.getElementById("schedStatus");
+
+            roundSel.disabled = true;
+            teamSel.disabled = true;
+            statusEl.textContent = sVal === "ALL"
+                ? `Loading all ${years.length} seasons (${years[0]}–${years[years.length - 1]})...`
+                : `Loading ${sVal} matches & score worms...`;
+
+            try {
+                const [formula, seasonBundles] = await Promise.all([
+                    loadWpFormula(),
+                    Promise.all(years.map(async yr => {
+                        const [matches, worms] = await Promise.all([
+                            AFL.loadSeasonMatches(yr),
+                            loadSeasonWorms(yr),
+                        ]);
+                        return { yr, matches, worms };
+                    })),
+                ]);
+
+                if (mySeq !== loadSeq) return;
+                wpFormula = formula;
+
+                allLoadedItems = [];
+                const seenRounds = [];
+                const prevRound = roundSel.value;
+
+                for (const b of seasonBundles) {
+                    for (let idx = 0; idx < b.matches.length; idx++) {
+                        const m = b.matches[idx];
+                        const w = b.worms ? b.worms[idx] : null;
+                        allLoadedItems.push({ yr: b.yr, mIdx: idx, m, w });
+                        if (m[3] && !seenRounds.includes(m[3])) seenRounds.push(m[3]);
+                    }
+                }
+
+                roundSel.innerHTML = '<option value="ALL">All Rounds</option>';
+                seenRounds.forEach(r => roundSel.add(new Option(r, r)));
+                if (seenRounds.includes(prevRound)) roundSel.value = prevRound;
+
+                renderMatches();
+            } catch (err) {
+                if (mySeq === loadSeq) {
+                    statusEl.textContent = `Error loading: ${err.message}`;
+                }
+            } finally {
+                if (mySeq === loadSeq) {
+                    roundSel.disabled = false;
+                    teamSel.disabled = false;
+                }
+            }
+        }
+
+        function formatClock(sec) {
+            if (sec === null || sec === undefined) return "";
+            const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+            return `${m}:${String(s).padStart(2, "0")}`;
+        }
+
+        function evalWpFormula(margin, estRem, fracRem, lastScorer, mom5, mom10, totalPts, is2020) {
+            const c = (wpFormula && wpFormula.coefficients) || {};
+            const intercept = wpFormula ? (wpFormula.intercept || 0.19540) : 0.19540;
+            const marginScaled = margin / Math.sqrt(estRem + 60.0);
+            const z = intercept
+                + (c.margin_scaled ?? 5.738872) * marginScaled
+                + (c.margin ?? -0.017096) * margin
+                + (c.frac_remaining ?? -0.222547) * fracRem
+                + (c.last_scorer ?? 0.037947) * lastScorer
+                + (c.momentum_5m ?? -0.000698) * mom5
+                + (c.momentum_10m ?? 0.003285) * mom10
+                + (c.total_pts ?? -0.000423) * totalPts
+                + (c.is_2020 ?? 0.008227) * (is2020 ? 1 : 0);
+            return 1.0 / (1.0 + Math.exp(-z));
+        }
+
+        function buildContinuousTimeline(w, ht, at, seasonYr, stepSecs = 5) {
+            const is2020 = seasonYr === 2020;
+            const expQSec = is2020 ? 1460 : 1830;
+            const expMatchSec = 4 * expQSec;
+            const qSecs = (w.q_secs && w.q_secs.length) ? w.q_secs : [expQSec, expQSec, expQSec, expQSec];
+            const totalSecs = qSecs.reduce((s, x) => s + (x || expQSec), 0);
+            const qStarts = [0];
+            for (let i = 0; i < qSecs.length; i++) qStarts.push(qStarts[i] + (qSecs[i] || expQSec));
+
+            const evs = w.ev || [];
+            let maxAbs = 6;
+            const wormPts = [{ t: 0, diff: 0 }];
+            const wpPts = [];
+            const eventDots = [];
+
+            let hSc = 0, aSc = 0, lastScorer = 0;
+            const marginHistory = [[0, 0]];
+
+            for (let q = 0; q < qSecs.length; q++) {
+                const qDur = qSecs[q] || expQSec;
+                const qEvs = evs.filter(e => (e[0] || 1) - 1 === q);
+                const timesSet = new Set();
+                for (let s = 0; s <= qDur; s += stepSecs) timesSet.add(s);
+                for (const e of qEvs) if (e[1] !== null && e[1] !== undefined) timesSet.add(e[1]);
+                timesSet.add(qDur);
+                const times = [...timesSet].sort((a, b) => a - b);
+
+                let qPtr = 0;
+                let goalsThisQ = 0;
+
+                for (const qt of times) {
+                    let scoredHere = null;
+                    while (qPtr < qEvs.length && (qEvs[qPtr][1] || 0) <= qt) {
+                        const e = qEvs[qPtr];
+                        hSc = e[5] ?? hSc;
+                        aSc = e[6] ?? aSc;
+                        if (e[3] === 1) goalsThisQ++;
+                        lastScorer = e[2] === 1 ? 1 : -1;
+                        const diffNow = hSc - aSc;
+                        if (Math.abs(diffNow) > maxAbs) maxAbs = Math.abs(diffNow);
+                        const estElapNow = q * expQSec + (e[1] || 0);
+                        marginHistory.push([estElapNow, diffNow]);
+                        wormPts.push({ t: qStarts[q] + (e[1] || 0), diff: diffNow });
+                        scoredHere = e;
+                        qPtr++;
+                    }
+
+                    const estQDur = Math.max(qt + 30, (is2020 ? 1200 : 1620) + (is2020 ? 40 : 50) * goalsThisQ);
+                    const estRem = Math.max((estQDur - qt) + (3 - q) * expQSec, 1);
+                    const fracRem = Math.min(estRem / expMatchSec, 1.0);
+
+                    const currEstElap = q * expQSec + qt;
+                    let m5 = 0, m10 = 0;
+                    for (const [htime, hmar] of marginHistory) {
+                        if (htime <= currEstElap - 300) m5 = hmar;
+                        if (htime <= currEstElap - 600) m10 = hmar;
+                    }
+
+                    const diff = hSc - aSc;
+                    const totPts = hSc + aSc;
+                    const wpVal = evalWpFormula(diff, estRem, fracRem, lastScorer, diff - m5, diff - m10, totPts, is2020);
+                    const wpPlus6 = evalWpFormula(diff + 6, estRem, fracRem, lastScorer, diff - m5, diff - m10, totPts, is2020);
+                    const wpMinus6 = evalWpFormula(diff - 6, estRem, fracRem, lastScorer, diff - m5, diff - m10, totPts, is2020);
+
+                    const globalT = qStarts[q] + qt;
+                    wpPts.push({
+                        t: globalT,
+                        q: q + 1,
+                        qt,
+                        h: hSc,
+                        a: aSc,
+                        wp: wpVal,
+                        goalLev: 0.5 * (wpPlus6 - wpMinus6),
+                        estRem,
+                    });
+
+                    if (scoredHere) {
+                        const typeTxt = scoredHere[3] === 1 ? "GOAL" : (scoredHere[3] === 3 ? "RUSHED BEHIND" : "BEHIND");
+                        const teamTxt = scoredHere[2] === 1 ? ht : at;
+                        const tipTxt = `Q${scoredHere[0]} ${formatClock(scoredHere[1])} — ${typeTxt} ${scoredHere[7] || ""} (${teamTxt})<br>` +
+                            `<b>${ht} ${hSc} – ${at} ${aSc}</b> (${diff > 0 ? "+" + diff : diff})<br>` +
+                            `<b>Live Win Prob:</b> ${ht} ${(wpVal * 100).toFixed(1)}% | ${at} ${((1 - wpVal) * 100).toFixed(1)}%`;
+                        eventDots.push({
+                            t: globalT, diff, wp: wpVal,
+                            pts: scoredHere[4] || 1,
+                            isGoal: scoredHere[3] === 1,
+                            isHome: scoredHere[2] === 1,
+                            tip: tipTxt,
+                        });
+                    }
+                }
+            }
+
+            const finalDiff = wormPts[wormPts.length - 1].diff;
+            wormPts.push({ t: totalSecs, diff: finalDiff });
+            wpPts[wpPts.length - 1].wp = finalDiff > 0 ? 1.0 : (finalDiff < 0 ? 0.0 : 0.5);
+
+            return { qSecs, qStarts, totalSecs, maxAbs, wormPts, wpPts, eventDots };
+        }
+
+        function buildScoreLookup(w, ht, at, seasonYr) {
+            if (!w || !w.ev || w.ev.length === 0) return null;
+            const { wpPts } = buildContinuousTimeline(w, ht, at, seasonYr, 5);
+            const grid = new Map();
+            const qMax = new Map();
+            for (const pt of wpPts) {
+                const bucket = Math.floor(pt.qt / 5);
+                grid.set(`${pt.q}_${bucket}`, { h: pt.h, a: pt.a, wp: pt.wp });
+                const prevMax = qMax.get(pt.q) ?? -1;
+                if (bucket > prevMax) qMax.set(pt.q, bucket);
+            }
+            return (q, sec) => {
+                const b = Math.floor((sec || 0) / 5);
+                const exact = grid.get(`${q}_${b}`);
+                if (exact) return exact;
+                const fallbackB = qMax.get(q);
+                if (fallbackB !== undefined) return grid.get(`${q}_${fallbackB}`);
+                return null;
+            };
+        }
+
+        function computeMatchAnalytics(w, m, ht, at, seasonYr) {
+            if (!w || !w.ev || w.ev.length === 0) return null;
+            const { wpPts, eventDots } = buildContinuousTimeline(w, ht, at, seasonYr, 20);
+
+            let levSum = 0;
+            let maxHomeWp = wpPts[0]?.wp ?? 0.5;
+            let minHomeWp = wpPts[0]?.wp ?? 0.5;
+
+            for (const pt of wpPts) {
+                if (pt.wp > maxHomeWp) maxHomeWp = pt.wp;
+                if (pt.wp < minHomeWp) minHomeWp = pt.wp;
+                levSum += pt.goalLev;
+            }
+            const avgGoalLev = wpPts.length > 0 ? (levSum / wpPts.length) : 0;
+            const tension = 100.0 * (1.0 - Math.exp(-avgGoalLev / 0.075));
+
+            let rawSwing = 0;
+            let prevWp = wpPts[0]?.wp ?? 0.5;
+            let maxSingleHomeWp = 0, maxSingleAwayWp = 0;
+            let maxRunHomePts = 0, maxRunAwayPts = 0;
+            let maxRunHomeWp = 0, maxRunAwayWp = 0;
+
+            let currRunSide = null, currRunPts = 0, currRunStartWp = prevWp;
+
+            const closeRun = endWp => {
+                if (currRunSide === null) return;
+                if (currRunSide) {
+                    if (currRunPts > maxRunHomePts) maxRunHomePts = currRunPts;
+                    const wpGain = endWp - currRunStartWp;
+                    if (wpGain > maxRunHomeWp) maxRunHomeWp = wpGain;
+                } else {
+                    if (currRunPts > maxRunAwayPts) maxRunAwayPts = currRunPts;
+                    const wpGain = currRunStartWp - endWp;
+                    if (wpGain > maxRunAwayWp) maxRunAwayWp = wpGain;
+                }
+            };
+
+            for (const ev of eventDots) {
+                const dWp = ev.wp - prevWp;
+                const midClose = 1.0 - 2.0 * Math.abs(0.5 * (ev.wp + prevWp) - 0.5);
+                rawSwing += Math.abs(dWp) * midClose;
+
+                if (dWp > maxSingleHomeWp) maxSingleHomeWp = dWp;
+                if (-dWp > maxSingleAwayWp) maxSingleAwayWp = -dWp;
+
+                if (currRunSide === ev.isHome) {
+                    currRunPts += ev.pts;
+                } else {
+                    closeRun(prevWp);
+                    currRunSide = ev.isHome;
+                    currRunPts = ev.pts;
+                    currRunStartWp = prevWp;
+                }
+                prevWp = ev.wp;
+            }
+            closeRun(prevWp);
+
+            const drama = 100.0 * (1.0 - Math.exp(-rawSwing / 1.576));
+            const gameRating = 0.45 * tension + 0.55 * drama;
+
+            const hScore = m[9], aScore = m[12];
+            let winnerLowestWp = null;
+            if (hScore !== null && aScore !== null) {
+                if (hScore > aScore) winnerLowestWp = minHomeWp;
+                else if (aScore > hScore) winnerLowestWp = 1.0 - maxHomeWp;
+                else winnerLowestWp = Math.min(minHomeWp, 1.0 - maxHomeWp);
+            }
+
+            return {
+                tension: Math.round(tension * 10) / 10,
+                drama: Math.round(drama * 10) / 10,
+                gameRating: Math.round(gameRating * 10) / 10,
+                maxHomeWp: Math.round(maxHomeWp * 1000) / 10,
+                maxAwayWp: Math.round((1.0 - minHomeWp) * 1000) / 10,
+                winnerLowestWp: winnerLowestWp !== null ? Math.round(winnerLowestWp * 1000) / 10 : null,
+                maxSingleHomeWp: Math.round(maxSingleHomeWp * 1000) / 10,
+                maxSingleAwayWp: Math.round(maxSingleAwayWp * 1000) / 10,
+                maxRunHomePts,
+                maxRunAwayPts,
+                maxRunHomeWp: Math.round(maxRunHomeWp * 1000) / 10,
+                maxRunAwayWp: Math.round(maxRunAwayWp * 1000) / 10,
+            };
+        }
+
+        function renderMatches() {
+            const rFilter = document.getElementById("roundSel").value;
+            const tFilter = document.getElementById("teamSel").value;
+            const maxRows = Number(document.getElementById("maxRowsSel").value);
+
+            let rows = allLoadedItems.filter(({ m }) => {
+                if (rFilter !== "ALL" && m[3] !== rFilter) return false;
+                if (tFilter !== "ALL" && m[5] !== Number(tFilter) && m[6] !== Number(tFilter)) return false;
+                return true;
+            }).map(item => {
+                const { yr, mIdx, m, w } = item;
+                const ht = meta.teams[m[5]] || "";
+                const at = meta.teams[m[6]] || "";
+                if (w && !w._analytics) {
+                    w._analytics = computeMatchAnalytics(w, m, ht, at, yr);
+                }
+                const an = w ? w._analytics : null;
+                const margin = (m[9] !== null && m[12] !== null) ? Math.abs(m[9] - m[12]) : null;
+                return {
+                    yr, mIdx, m, w, an,
+                    key: `${yr}_${mIdx}`,
+                    date: m[1],
+                    round: m[3] || "",
+                    home: ht,
+                    away: at,
+                    venue: meta.venues[m[4]] || "",
+                    margin,
+                    lc: w ? w.lc : null,
+                    cb: w ? w.cb : null,
+                    ten: an ? an.tension : null,
+                    dra: an ? an.drama : null,
+                    gr: an ? an.gameRating : null,
+                };
+            });
+
+            rows.sort((a, b) => {
+                const va = a[sortKey], vb = b[sortKey];
+                if (va === null || va === undefined) return 1;
+                if (vb === null || vb === undefined) return -1;
+                const cmp = typeof va === "string" ? va.localeCompare(vb) : (va - vb);
+                return sortDir === "asc" ? cmp : -cmp;
+            });
+
+            const totalMatches = rows.length;
+            const displayRows = rows.slice(0, maxRows);
+
+            document.getElementById("schedBody").innerHTML = displayRows.map(({ yr, mIdx, key, m, margin, lc, cb, ten, dra, gr }, rankIdx) => {
+                const ht = meta.teams[m[5]] || "", at = meta.teams[m[6]] || "";
+                const hs = m[9] !== null ? `${m[7]}.${m[8]} (${m[9]})` : "—";
+                const as = m[12] !== null ? `${m[10]}.${m[11]} (${m[12]})` : "—";
+                const hWin = m[9] !== null && m[12] !== null && m[9] > m[12];
+                const aWin = m[9] !== null && m[12] !== null && m[12] > m[9];
+                const isActive = activeMatchKey === key;
+                return `<tr class="${isActive ? "active-match-row" : ""}" data-mkey="${key}">
+                    <td class="sticky-col" style="color:#666;">${rankIdx + 1}</td>
+                    <td class="left">${m[1]}</td>
+                    <td class="left">${AFL.escapeHtml(m[3])}</td>
+                    <td class="left">${hWin ? `<b>${AFL.escapeHtml(ht)}</b>` : AFL.escapeHtml(ht)}</td>
+                    <td>${hWin ? `<b>${hs}</b>` : hs}</td>
+                    <td class="left">${aWin ? `<b>${AFL.escapeHtml(at)}</b>` : AFL.escapeHtml(at)}</td>
+                    <td>${aWin ? `<b>${as}</b>` : as}</td>
+                    <td>${margin !== null ? margin : "&mdash;"}</td>
+                    <td>${lc !== null ? lc : "&mdash;"}</td>
+                    <td>${cb !== null ? cb : "&mdash;"}</td>
+                    <td>${ten !== null ? ten.toFixed(1) : "&mdash;"}</td>
+                    <td>${dra !== null ? dra.toFixed(1) : "&mdash;"}</td>
+                    <td><b>${gr !== null ? gr.toFixed(1) : "&mdash;"}</b></td>
+                    <td class="left">${AFL.escapeHtml(meta.venues[m[4]] || "")}</td>
+                    <td><button type="button" class="box-btn" data-yr="${yr}" data-midx="${mIdx}">View</button></td>
+                </tr>`;
+            }).join("");
+
+            const sLabel = document.getElementById("seasonSel").value === "ALL" ? "All Seasons" : document.getElementById("seasonSel").value;
+            document.getElementById("schedStatus").textContent =
+                `Showing ${displayRows.length.toLocaleString()} of ${totalMatches.toLocaleString()} match(es) (${sLabel}).`;
+
+            document.querySelectorAll(".box-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    showMatchDetails(Number(btn.dataset.yr), Number(btn.dataset.midx));
+                });
+            });
+        }
+
+        function renderCustomCharts() {
+            if (!activeMatchItem) return;
+            const { yr, m, w } = activeMatchItem;
+            if (!w || !w.ev || w.ev.length === 0) return;
+
+            const ht = meta.teams[m[5]] || "Home";
+            const at = meta.teams[m[6]] || "Away";
+
+            const vm = tb.viewMode.value;
+            tb.wormWrap.style.display = (vm === "both" || vm === "worm") ? "block" : "none";
+            tb.wpWrap.style.display = (vm === "both" || vm === "wp") ? "block" : "none";
+            tb.overlayWrap.style.display = (vm === "overlay") ? "block" : "none";
+
+            const bgVal = tb.bgMode.value;
+            const themeBg = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.transparent).bg;
+            const bandColor = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.transparent).band;
+            const textColor = tb.textColor.value;
+            const gridColor = tb.gridColor.value;
+            const hColor = tb.homeColor.value;
+            const aColor = tb.awayColor.value;
+            const shadeWorm = tb.shadeWorm.checked;
+            const shadeWp = tb.shadeWp.checked;
+            const showDots = tb.showDots.checked;
+            const baseFs = Number(tb.fontSize.value) || 18;
+            const labelPos = tb.labelPos.value;
+
+            const tickFs = Math.max(9, baseFs - 1);
+            const titleFs = baseFs + 1;
+
+            document.querySelectorAll(".chart-viewport").forEach(el => {
+                el.style.backgroundColor = themeBg;
+                el.style.borderColor = gridColor;
+            });
+
+            const { qSecs, qStarts, totalSecs, maxAbs, wormPts, wpPts, eventDots } = buildContinuousTimeline(w, ht, at, yr, 5);
+
+            const extraTop = labelPos === "outside" ? (titleFs + 14) : 0;
+            const extraBot = labelPos === "outside" ? (titleFs + 14) : 0;
+            const padL = 52 + Math.round(baseFs * 1.35);
+            const padR = 54 + Math.round(baseFs * 1.35);
+            const padT = 16 + extraTop;
+            const padB = 18 + Math.round(baseFs * 0.9) + extraBot;
+
+            const W = 920;
+            const plotHBase = vm === "overlay" ? 250 : 200;
+            const H = plotHBase + padT + padB;
+            const plotW = W - padL - padR;
+            const plotH = plotHBase;
+            const xOf = t => padL + (t / totalSecs) * plotW;
+
+            const yMax = Math.ceil((maxAbs + 4) / 6) * 6;
+            const yOfWorm = d => padT + ((yMax - d) / (2 * yMax)) * plotH;
+            const yZeroWorm = yOfWorm(0);
+
+            const yOfWp = p => padT + (1.0 - p) * plotH;
+            const yMidWp = yOfWp(0.5);
+
+            const buildBands = () => {
+                let bands = "";
+                const qLabels = ["Q1", "Q2", "Q3", "Q4", "OT"];
+                const qLabelY = padT + plotH + Math.round(baseFs * 1.15);
+                for (let i = 0; i < qSecs.length; i++) {
+                    const x1 = xOf(qStarts[i]), x2 = xOf(qStarts[i + 1]);
+                    if (bandColor !== "none") {
+                        const fill = i % 2 === 0 ? bandColor : themeBg;
+                        if (fill !== "transparent") {
+                            bands += `<rect x="${x1}" y="${padT}" width="${x2 - x1}" height="${plotH}" fill="${fill}" />`;
+                        }
+                    }
+                    bands += `<line x1="${x2}" y1="${padT}" x2="${x2}" y2="${padT + plotH}" stroke="${gridColor}" stroke-dasharray="3,3" />`;
+                    bands += `<text x="${(x1 + x2) / 2}" y="${qLabelY}" text-anchor="middle" font-size="${tickFs}" fill="${textColor}">${qLabels[i] || "Q" + (i + 1)}</text>`;
+                }
+                return bands;
+            };
+
+            const buildTeamLabels = (topSuffix, botSuffix, extraLegend = "") => {
+                if (labelPos === "none") return "";
+                if (labelPos === "outside") {
+                    const topY = padT - 10;
+                    const botY = H - 6;
+                    const midX = padL + plotW / 2;
+                    return `
+                        <text x="${midX}" y="${topY}" text-anchor="middle" font-size="${titleFs}" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)}${topSuffix}${extraLegend ? ` (${extraLegend})` : ""}</text>
+                        <text x="${midX}" y="${botY}" text-anchor="middle" font-size="${titleFs}" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)}${botSuffix}</text>
+                    `;
+                }
+                return `
+                    <text x="${padL + 8}" y="${padT + baseFs + 4}" font-size="${baseFs}" font-weight="bold" fill="${hColor}">&uarr; ${AFL.escapeHtml(ht)}${topSuffix}${extraLegend}</text>
+                    <text x="${padL + 8}" y="${padT + plotH - 6}" font-size="${baseFs}" font-weight="bold" fill="${aColor}">&darr; ${AFL.escapeHtml(at)}${botSuffix}</text>
+                `;
+            };
+
+            let dWorm = `M ${xOf(wormPts[0].t)} ${yOfWorm(wormPts[0].diff)}`;
+            for (let i = 1; i < wormPts.length; i++) {
+                dWorm += ` L ${xOf(wormPts[i].t)} ${yOfWorm(wormPts[i - 1].diff)} L ${xOf(wormPts[i].t)} ${yOfWorm(wormPts[i].diff)}`;
+            }
+            const dWormArea = `${dWorm} L ${xOf(wormPts[wormPts.length - 1].t)} ${yZeroWorm} L ${xOf(wormPts[0].t)} ${yZeroWorm} Z`;
+
+            let dWp = `M ${xOf(wpPts[0].t).toFixed(1)} ${yOfWp(wpPts[0].wp).toFixed(1)}`;
+            for (let i = 1; i < wpPts.length; i++) {
+                dWp += ` L ${xOf(wpPts[i].t).toFixed(1)} ${yOfWp(wpPts[i].wp).toFixed(1)}`;
+            }
+            const dWpArea = `${dWp} L ${xOf(wpPts[wpPts.length - 1].t).toFixed(1)} ${yMidWp} L ${xOf(wpPts[0].t).toFixed(1)} ${yMidWp} Z`;
+
+            const bgRect = themeBg !== "transparent" ? `<rect width="${W}" height="${H}" fill="${themeBg}" />` : "";
+            const midY = padT + plotH / 2;
+            const leftAxisTitle = `<text x="${Math.max(14, Math.round(baseFs * 1.1))}" y="${midY}" text-anchor="middle" font-size="${baseFs}" font-weight="bold" fill="${textColor}" transform="rotate(-90, ${Math.max(14, Math.round(baseFs * 1.1))}, ${midY})">Score Margin</text>`;
+            const rightAxisTitle = `<text x="${W - Math.max(14, Math.round(baseFs * 1.1))}" y="${midY}" text-anchor="middle" font-size="${baseFs}" font-weight="bold" fill="${textColor}" transform="rotate(90, ${W - Math.max(14, Math.round(baseFs * 1.1))}, ${midY})">Win Probability</text>`;
+            const leftWpAxisTitle = `<text x="${Math.max(14, Math.round(baseFs * 1.1))}" y="${midY}" text-anchor="middle" font-size="${baseFs}" font-weight="bold" fill="${textColor}" transform="rotate(-90, ${Math.max(14, Math.round(baseFs * 1.1))}, ${midY})">Win Probability</text>`;
+
+            let yGridWorm = "";
+            const step = yMax <= 24 ? 6 : (yMax <= 60 ? 12 : 24);
+            for (let v = -yMax; v <= yMax; v += step) {
+                if (v === 0) continue;
+                const y = yOfWorm(v);
+                yGridWorm += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${gridColor}" stroke-width="1" />`;
+                yGridWorm += `<text x="${padL - 6}" y="${y + Math.round(tickFs * 0.35)}" text-anchor="end" font-size="${tickFs}" fill="${textColor}">${v > 0 ? "+" + v : v}</text>`;
+            }
+            const zeroLineWorm = `
+                <line x1="${padL}" y1="${yZeroWorm}" x2="${W - padR}" y2="${yZeroWorm}" stroke="${textColor}" stroke-width="1.8" />
+                <text x="${padL - 6}" y="${yZeroWorm + Math.round(tickFs * 0.35)}" text-anchor="end" font-size="${tickFs}" font-weight="bold" fill="${textColor}">0</text>
+            `;
+            const wormShadeSvg = shadeWorm ? `
+                <path d="${dWormArea}" fill="${hColor}" opacity="0.24" clip-path="url(#clipAboveZero)" />
+                <path d="${dWormArea}" fill="${aColor}" opacity="0.24" clip-path="url(#clipBelowZero)" />
+            ` : "";
+            let dotsWorm = "";
+            for (const p of eventDots) {
+                const r = p.isGoal ? 4 : 2.3;
+                const dotFill = showDots ? (p.isHome ? hColor : aColor) : "transparent";
+                const dotStroke = showDots ? (themeBg === "transparent" ? "#fff" : themeBg) : "none";
+                dotsWorm += `<circle cx="${xOf(p.t)}" cy="${yOfWorm(p.diff)}" r="${showDots ? r : 5}" fill="${dotFill}" stroke="${dotStroke}" stroke-width="0.9" class="chart-dot" data-tip="${AFL.escapeHtml(p.tip)}" />`;
+            }
+
+            document.getElementById("wormChart").innerHTML = `
+                <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" id="svgWorm">
+                    <defs>
+                        <clipPath id="clipAboveZero"><rect x="${padL}" y="${padT}" width="${plotW}" height="${yZeroWorm - padT}" /></clipPath>
+                        <clipPath id="clipBelowZero"><rect x="${padL}" y="${yZeroWorm}" width="${plotW}" height="${padT + plotH - yZeroWorm}" /></clipPath>
+                    </defs>
+                    ${bgRect}
+                    ${buildBands()}
+                    ${wormShadeSvg}
+                    ${yGridWorm}
+                    ${zeroLineWorm}
+                    ${leftAxisTitle}
+                    ${buildTeamLabels(" ahead", " ahead")}
+                    <path d="${dWorm}" fill="none" stroke="${textColor}" stroke-width="2.2" />
+                    ${dotsWorm}
+                </svg>
+            `;
+
+            let yGridWp = "";
+            [0.0, 0.25, 0.75, 1.0].forEach(p => {
+                const y = yOfWp(p);
+                yGridWp += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${gridColor}" stroke-width="1" />`;
+                yGridWp += `<text x="${padL - 6}" y="${y + Math.round(tickFs * 0.35)}" text-anchor="end" font-size="${tickFs}" fill="${textColor}">${Math.round(p * 100)}%</text>`;
+            });
+            const midLineWp = `
+                <line x1="${padL}" y1="${yMidWp}" x2="${W - padR}" y2="${yMidWp}" stroke="${textColor}" stroke-width="1.6" stroke-dasharray="4,4" />
+                <text x="${padL - 6}" y="${yMidWp + Math.round(tickFs * 0.35)}" text-anchor="end" font-size="${tickFs}" font-weight="bold" fill="${textColor}">50%</text>
+            `;
+            const wpShadeSvg = shadeWp ? `
+                <path d="${dWpArea}" fill="${hColor}" opacity="0.24" clip-path="url(#clipAboveMid)" />
+                <path d="${dWpArea}" fill="${aColor}" opacity="0.24" clip-path="url(#clipBelowMid)" />
+            ` : "";
+            let dotsWp = "";
+            for (const p of eventDots) {
+                const r = p.isGoal ? 3.8 : 2.1;
+                const dotFill = showDots ? (p.wp >= 0.5 ? hColor : aColor) : "transparent";
+                const dotStroke = showDots ? (themeBg === "transparent" ? "#fff" : themeBg) : "none";
+                dotsWp += `<circle cx="${xOf(p.t)}" cy="${yOfWp(p.wp)}" r="${showDots ? r : 5}" fill="${dotFill}" stroke="${dotStroke}" stroke-width="0.8" class="chart-dot" data-tip="${AFL.escapeHtml(p.tip)}" />`;
+            }
+
+            document.getElementById("wpChart").innerHTML = `
+                <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" id="svgWp">
+                    <defs>
+                        <clipPath id="clipAboveMid"><rect x="${padL}" y="${padT}" width="${plotW}" height="${yMidWp - padT}" /></clipPath>
+                        <clipPath id="clipBelowMid"><rect x="${padL}" y="${yMidWp}" width="${plotW}" height="${padT + plotH - yMidWp}" /></clipPath>
+                    </defs>
+                    ${bgRect}
+                    ${buildBands()}
+                    ${wpShadeSvg}
+                    ${yGridWp}
+                    ${midLineWp}
+                    ${leftWpAxisTitle}
+                    ${buildTeamLabels(" 100%", " 100%")}
+                    <path d="${dWp}" fill="none" stroke="${textColor}" stroke-width="2.2" />
+                    ${dotsWp}
+                </svg>
+            `;
+
+            let rightLabels = "";
+            [0.0, 0.25, 0.50, 0.75, 1.0].forEach(p => {
+                rightLabels += `<text x="${W - padR + 6}" y="${yOfWp(p) + Math.round(tickFs * 0.35)}" text-anchor="start" font-size="${tickFs}" fill="${textColor}">${Math.round(p * 100)}%</text>`;
+            });
+            const overlayWormShade = shadeWorm ? `
+                <path d="${dWormArea}" fill="${hColor}" opacity="0.20" clip-path="url(#clipOvAbove)" />
+                <path d="${dWormArea}" fill="${aColor}" opacity="0.20" clip-path="url(#clipOvBelow)" />
+            ` : "";
+            const overlayWpShade = shadeWp ? `
+                <path d="${dWpArea}" fill="${hColor}" opacity="0.18" clip-path="url(#clipOvAbove)" />
+                <path d="${dWpArea}" fill="${aColor}" opacity="0.18" clip-path="url(#clipOvBelow)" />
+            ` : "";
+
+            document.getElementById("overlayChart").innerHTML = `
+                <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" id="svgOverlay">
+                    <defs>
+                        <clipPath id="clipOvAbove"><rect x="${padL}" y="${padT}" width="${plotW}" height="${yZeroWorm - padT}" /></clipPath>
+                        <clipPath id="clipOvBelow"><rect x="${padL}" y="${yZeroWorm}" width="${plotW}" height="${padT + plotH - yZeroWorm}" /></clipPath>
+                    </defs>
+                    ${bgRect}
+                    ${buildBands()}
+                    ${overlayWormShade}
+                    ${overlayWpShade}
+                    ${yGridWorm}
+                    ${zeroLineWorm}
+                    ${leftAxisTitle}
+                    ${rightLabels}
+                    ${rightAxisTitle}
+                    ${buildTeamLabels("", "", "Solid: Margin | Dashed: Win Prob%")}
+                    <path d="${dWorm}" fill="none" stroke="${textColor}" stroke-width="2.1" />
+                    <path d="${dWp}" fill="none" stroke="${hColor}" stroke-width="2.0" stroke-dasharray="5,3" />
+                    ${dotsWorm}
+                </svg>
+            `;
+
+            const tt = document.getElementById("wormTooltip");
+            document.querySelectorAll(".chart-dot").forEach(dot => {
+                dot.addEventListener("mouseenter", e => {
+                    tt.innerHTML = dot.dataset.tip;
+                    tt.style.display = "block";
+                    tt.style.left = `${e.clientX + 14}px`;
+                    tt.style.top = `${e.clientY + 14}px`;
+                });
+                dot.addEventListener("mousemove", e => {
+                    tt.style.left = `${e.clientX + 14}px`;
+                    tt.style.top = `${e.clientY + 14}px`;
+                });
+                dot.addEventListener("mouseleave", () => { tt.style.display = "none"; });
+            });
+        }
+
+        function buildScoringChains(trxs, ht, at) {
+            const chains = [];
+            let currChainEvents = [];
+            let chainTeamId = null;
+
+            for (let i = 0; i < trxs.length; i++) {
+                const t = trxs[i];
+                const stats = t.stats || [];
+                const sq = t.squadId;
+                const isGoal = stats.includes("goal");
+                const isBehind = stats.includes("behind");
+
+                if (chainTeamId !== null && sq !== chainTeamId) {
+                    if (stats.some(s => ["disposal", "possGain", "mark", "contestedPossession", "rebound50", "kickIn"].includes(s))) {
+                        currChainEvents = [];
+                        chainTeamId = sq;
+                    }
+                } else if (chainTeamId === null) {
+                    chainTeamId = sq;
+                }
+
+                currChainEvents.push(t);
+
+                if (isGoal || isBehind) {
+                    const scorer = pbpPlayersMap[t.playerId] || { name: `Player #${t.playerId}` };
+                    const teamName = pbpSquadMap[sq] || (sq === activeMatchItem.m[5] ? ht : at);
+
+                    let source = "General Play";
+                    for (const ev of currChainEvents) {
+                        const evStats = ev.stats || [];
+                        if (evStats.includes("centreClearance")) { source = "Centre Clearance"; break; }
+                        if (evStats.includes("stoppageClearance")) { source = "Stoppage Clearance"; break; }
+                        if (evStats.includes("kickIn")) { source = "Kick-In"; break; }
+                        if (evStats.some(s => ["interceptMark", "possGain", "turnover"].includes(s))) { source = "Turnover / Intercept"; break; }
+                    }
+
+                    let disps = 0, kicks = 0, hbs = 0;
+                    currChainEvents.forEach(ev => {
+                        const s = ev.stats || [];
+                        if (s.includes("disposal")) disps++;
+                        if (s.includes("kick")) kicks++;
+                        if (s.includes("handball")) hbs++;
+                    });
+
+                    const firstSec = currChainEvents[0]?.periodSeconds || t.periodSeconds || 0;
+                    const lastSec = t.periodSeconds || 0;
+                    const durationSecs = Math.max(1, lastSec - firstSec);
+
+                    const steps = [];
+                    currChainEvents.forEach(ev => {
+                        const p = pbpPlayersMap[ev.playerId] || { name: `Player #${ev.playerId}` };
+                        const sList = ev.stats || [];
+                        const primaryAction = sList.includes("goal") ? "Goal" :
+                                             (sList.includes("behind") ? "Behind" :
+                                             (sList.includes("f50Mark") ? "Mark Inside 50" :
+                                             (sList.includes("mark") ? "Mark" :
+                                             (sList.includes("centreClearance") ? "Centre Clearance" :
+                                             (sList.includes("stoppageClearance") ? "Stoppage Clearance" :
+                                             (sList.includes("kick") ? "Kick" :
+                                             (sList.includes("handball") ? "Handball" : sList[0] || "Play")))))));
+                        steps.push({
+                            sec: ev.periodSeconds || 0,
+                            player: p.name,
+                            action: primaryAction,
+                        });
+                    });
+
+                    chains.push({
+                        q: t.period,
+                        sec: t.periodSeconds || 0,
+                        isGoal,
+                        team: teamName,
+                        scorer: scorer.name,
+                        source,
+                        disps,
+                        kicks,
+                        hbs,
+                        durationSecs,
+                        steps,
+                    });
+
+                    currChainEvents = [];
+                    chainTeamId = null;
+                }
+            }
+
+            return chains;
+        }
+
+        window.__filterChains = function () {
+            const typeFilter = document.getElementById("chainTypeSel").value;
+            const srcFilter = document.getElementById("chainSourceSel").value;
+            const teamFilter = document.getElementById("chainTeamSel").value;
+
+            const filtered = parsedChains.filter(c => {
+                if (typeFilter === "goal" && !c.isGoal) return false;
+                if (typeFilter === "behind" && c.isGoal) return false;
+                if (srcFilter !== "ALL" && c.source !== srcFilter) return false;
+                if (teamFilter !== "ALL" && c.team !== teamFilter) return false;
+                return true;
+            });
+
+            document.getElementById("chainsCount").textContent =
+                `Showing ${filtered.length} of ${parsedChains.length} scoring chains`;
+
+            const container = document.getElementById("chainsContainer");
+            if (filtered.length === 0) {
+                container.innerHTML = '<div style="color:#777; padding:12px;">No scoring chains matched your filter.</div>';
+                return;
+            }
+
+            container.innerHTML = filtered.map((c, idx) => {
+                const badgeCls = c.isGoal ? "badge-goal" : "badge-behind";
+                const badgeTxt = c.isGoal ? "GOAL (+6)" : "BEHIND (+1)";
+                const clock = `Q${c.q} ${formatClock(c.sec)}`;
+
+                const stepsHtml = c.steps.map((st, sIdx) => `
+                    <span class="chain-step-item">
+                        ${sIdx > 0 ? '<span class="chain-step-arrow">&rarr;</span>' : ''}
+                        <b>${AFL.escapeHtml(st.player)}</b> (${AFL.escapeHtml(st.action)})
+                    </span>
+                `).join(" ");
+
+                return `
+                    <div class="chain-card" onclick="window.__toggleChainSteps(${idx})">
+                        <div class="chain-header">
+                            <div class="chain-title">
+                                <span class="badge-tag ${badgeCls}">${badgeTxt}</span>
+                                <b>${AFL.escapeHtml(c.scorer)}</b> (${AFL.escapeHtml(c.team)})
+                            </div>
+                            <div class="chain-meta">
+                                <code>${clock}</code> &middot; 
+                                <b>Launch:</b> ${AFL.escapeHtml(c.source)} &middot; 
+                                <b>${c.disps}</b> disposals in <b>${c.durationSecs}s</b> 
+                                <span style="font-size:11px; color:#0056b3; margin-left:6px;">(Click to view steps &darr;)</span>
+                            </div>
+                        </div>
+                        <div class="chain-steps" id="chainSteps_${idx}">
+                            <strong>Possession Chain:</strong><br>${stepsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        };
+
+        window.__toggleChainSteps = function (idx) {
+            const el = document.getElementById(`chainSteps_${idx}`);
+            if (el) {
+                el.style.display = el.style.display === "block" ? "none" : "block";
+            }
+        };
+
+        async function loadPlayByPlay(matchId, ht, at) {
+            const pbpBody = document.getElementById("pbpBody");
+            const pbpCount = document.getElementById("pbpCount");
+            const chainsContainer = document.getElementById("chainsContainer");
+            const chainsCount = document.getElementById("chainsCount");
+            const numericId = String(matchId).replace("CD_M", "").trim();
+
+            document.getElementById("pbpQuarterSel").value = "ALL";
+            document.getElementById("pbpEventSel").value = "ALL";
+            document.getElementById("pbpSearch").value = "";
+            document.getElementById("pbpWpHeader").textContent = `${ht} WP%`;
+
+            pbpBody.innerHTML = '<tr><td colspan="6" class="left">Loading play-by-play transactions...</td></tr>';
+            pbpCount.textContent = "Loading...";
+            chainsContainer.innerHTML = '<div style="color:#777; padding:12px;">Tracing scoring chains...</div>';
+            chainsCount.textContent = "Loading...";
+
+            try {
+                const res = await fetch(`./data/playbyplay/raw/${numericId}.json`);
+                if (!res.ok) {
+                    pbpEvents = [];
+                    parsedChains = [];
+                    pbpBody.innerHTML = `<tr><td colspan="6" class="left" style="color:#777;">No vision play-by-play data available for match ${numericId}.</td></tr>`;
+                    pbpCount.textContent = "0 events";
+                    chainsContainer.innerHTML = `<div style="color:#777; padding:12px;">No vision play-by-play data available for match ${numericId}.</div>`;
+                    chainsCount.textContent = "0 chains";
+                    return;
+                }
+                const data = await res.json();
+
+                pbpPlayersMap = {};
+                (data.players || []).forEach(p => {
+                    pbpPlayersMap[p.playerId] = {
+                        name: p.displayName || `${p.firstname || ""} ${p.surname || ""}`.trim(),
+                        jumper: p.jumperNumber,
+                        squadId: p.squadId,
+                    };
+                });
+
+                pbpSquadMap = {};
+                const teamSel = document.getElementById("pbpTeamSel");
+                const chainTeamSel = document.getElementById("chainTeamSel");
+                teamSel.innerHTML = '<option value="ALL">Both Teams</option>';
+                chainTeamSel.innerHTML = '<option value="ALL">Both Teams</option>';
+
+                if (data.matchInfo) {
+                    const hClean = AFL.normTeam(data.matchInfo.homeSquadName);
+                    const aClean = AFL.normTeam(data.matchInfo.awaySquadName);
+                    pbpSquadMap[data.matchInfo.homeSquadId] = hClean;
+                    pbpSquadMap[data.matchInfo.awaySquadId] = aClean;
+                    teamSel.add(new Option(hClean, data.matchInfo.homeSquadId));
+                    teamSel.add(new Option(aClean, data.matchInfo.awaySquadId));
+                    chainTeamSel.add(new Option(hClean, hClean));
+                    chainTeamSel.add(new Option(aClean, aClean));
+                }
+
+                pbpEvents = data.matchTrxs || [];
+                filterPbp();
+
+                parsedChains = buildScoringChains(pbpEvents, ht, at);
+                window.__filterChains();
+            } catch (err) {
+                pbpEvents = [];
+                parsedChains = [];
+                pbpBody.innerHTML = `<tr><td colspan="6" class="left" style="color:#c00;">Error loading play-by-play: ${AFL.escapeHtml(err.message)}</td></tr>`;
+                pbpCount.textContent = "Error";
+                chainsContainer.innerHTML = `<div style="color:#c00; padding:12px;">Error building chains: ${AFL.escapeHtml(err.message)}</div>`;
+                chainsCount.textContent = "Error";
+            }
+        }
+
+        function filterPbp() {
+            const qFilter = document.getElementById("pbpQuarterSel").value;
+            const tFilter = document.getElementById("pbpTeamSel").value;
+            const eFilter = document.getElementById("pbpEventSel").value;
+            const search = document.getElementById("pbpSearch").value.toLowerCase().trim();
+
+            const filtered = pbpEvents.filter(t => {
+                if (qFilter !== "ALL" && String(t.period) !== qFilter) return false;
+                if (tFilter !== "ALL" && String(t.squadId) !== tFilter) return false;
+
+                const stats = t.stats || [];
+                if (eFilter === "scoring" && !stats.some(s => ["goal", "behind", "shotAtGoal"].includes(s))) return false;
+                if (eFilter === "f50" && !stats.some(s => ["f50Mark", "f50Tackle", "shotAtGoal"].includes(s))) return false;
+                if (eFilter === "disposals" && !stats.some(s => ["kick", "handball", "effectiveKick", "effectiveDisposal", "disposal"].includes(s))) return false;
+                if (eFilter === "clearances" && !stats.some(s => s.toLowerCase().includes("clearance"))) return false;
+                if (eFilter === "turnovers" && !stats.some(s => ["turnover", "clanger"].includes(s))) return false;
+                if (eFilter === "tackles" && !stats.some(s => s.toLowerCase().includes("tackle"))) return false;
+                if (eFilter === "marks" && !stats.some(s => s.toLowerCase().includes("mark"))) return false;
+
+                if (search) {
+                    const p = pbpPlayersMap[t.playerId];
+                    if (!p || !p.name.toLowerCase().includes(search)) return false;
+                }
+                return true;
+            });
+
+            document.getElementById("pbpCount").textContent =
+                `Showing ${filtered.length.toLocaleString()} of ${pbpEvents.length.toLocaleString()} plays`;
+
+            const tbody = document.getElementById("pbpBody");
+            if (filtered.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="left" style="color:#777;">No events matched your filter.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(t => {
+                const p = pbpPlayersMap[t.playerId] || { name: `Player #${t.playerId}`, jumper: "?" };
+                const squadName = pbpSquadMap[t.squadId] || "";
+                const clock = `Q${t.period} ${formatClock(t.periodSeconds || 0)}`;
+
+                const badges = (t.stats || []).map(s => {
+                    let cls = "";
+                    if (s === "goal") cls = "badge-goal";
+                    else if (s === "behind") cls = "badge-behind";
+                    else if (s === "turnover" || s === "clanger") cls = "badge-turnover";
+                    else if (s.toLowerCase().includes("clearance")) cls = "badge-clearance";
+                    else if (s === "f50Mark" || s === "f50Tackle" || s === "shotAtGoal") cls = "badge-f50";
+                    return `<span class="badge-tag ${cls}">${AFL.escapeHtml(s)}</span>`;
+                }).join(" ");
+
+                const snap = pbpScoreLookup ? pbpScoreLookup(t.period, t.periodSeconds) : null;
+                let scoreStr = "&mdash;", wpStr = "&mdash;";
+                if (snap) {
+                    const mar = snap.h - snap.a;
+                    scoreStr = `${snap.h}–${snap.a} (${mar > 0 ? "+" + mar : mar})`;
+                    wpStr = `<b>${(snap.wp * 100).toFixed(1)}%</b>`;
+                }
+
+                return `<tr>
+                    <td><code>${clock}</code></td>
+                    <td class="left"><b>${AFL.escapeHtml(squadName)}</b></td>
+                    <td class="left">${AFL.escapeHtml(p.name)} <span style="color:#888;">#${p.jumper}</span></td>
+                    <td class="left">${badges}</td>
+                    <td>${scoreStr}</td>
+                    <td>${wpStr}</td>
+                </tr>`;
+            }).join("");
+        }
+
+        async function showMatchDetails(yr, mIdx) {
+            const item = allLoadedItems.find(x => x.yr === yr && x.mIdx === mIdx);
+            if (!item) return;
+            activeMatchItem = item;
+            activeMatchKey = `${yr}_${mIdx}`;
+
+            document.querySelectorAll("#schedBody tr").forEach(tr => {
+                tr.classList.toggle("active-match-row", tr.dataset.mkey === activeMatchKey);
+            });
+
+            const { m, w } = item;
+            const ht = meta.teams[m[5]] || "";
+            const at = meta.teams[m[6]] || "";
+
+            document.getElementById("boxTitle").textContent = `${m[3]} (${m[1]}): ${ht} ${m[9] ?? ""} vs ${at} ${m[12] ?? ""} — ${meta.venues[m[4]] || ""}`;
+            document.getElementById("boxWrap").style.display = "block";
+
+            assignClubColors(ht, at);
+            tb.homeLabel.textContent = ht;
+            tb.awayLabel.textContent = at;
+
+            const summaryPanel = document.getElementById("matchSummaryPanel");
+            const chartsBody = document.getElementById("chartsBody");
+            const chartsEmpty = document.getElementById("chartsEmptyMsg");
+
+            if (w && w.ev && w.ev.length > 0) {
+                if (!w._analytics) {
+                    w._analytics = computeMatchAnalytics(w, m, ht, at, yr);
+                }
+                const an = w._analytics;
+                summaryPanel.style.display = "block";
+                chartsBody.style.display = "block";
+                chartsEmpty.style.display = "none";
+
+                pbpScoreLookup = buildScoreLookup(w, ht, at, yr);
+
+                const weatherStr = w.w ? `${w.w[1] ?? "?"}°C ${w.w[0] || ""}` : "—";
+                document.getElementById("wormMeta").innerHTML = `
+                    <div><b>Game Rating:</b> ${an ? `${an.gameRating.toFixed(1)} / 100` : "—"} (Tension: ${an ? an.tension.toFixed(1) : "—"} | Drama: ${an ? an.drama.toFixed(1) : "—"})</div>
+                    <div><b>Weather:</b> ${AFL.escapeHtml(weatherStr)}</div>
+                    <div><b>Lead Changes:</b> ${w.lc ?? 0} | <b>Comeback (Deficit Overcome):</b> ${w.cb ?? 0} pts</div>
+                    <div><b>Max Lead (Pts):</b> ${AFL.escapeHtml(ht)} +${w.mhl} | ${AFL.escapeHtml(at)} +${w.mal}</div>
+                    <div><b>Peak Win Prob:</b> ${AFL.escapeHtml(ht)} ${an ? an.maxHomeWp.toFixed(1) : "—"}% | ${AFL.escapeHtml(at)} ${an ? an.maxAwayWp.toFixed(1) : "—"}% (Winner Min WP: ${an && an.winnerLowestWp !== null ? an.winnerLowestWp.toFixed(1) + "%" : "—"})</div>
+                    <div><b>Largest Unanswered Run:</b> ${AFL.escapeHtml(ht)} +${an ? an.maxRunHomePts : 0} pts | ${AFL.escapeHtml(at)} +${an ? an.maxRunAwayPts : 0} pts</div>
+                    <div><b>Largest Run WP Swing:</b> ${AFL.escapeHtml(ht)} +${an ? an.maxRunHomeWp.toFixed(1) : "0.0"}% | ${AFL.escapeHtml(at)} +${an ? an.maxRunAwayWp.toFixed(1) : "0.0"}%</div>
+                    <div><b>Largest Single-Goal WP Swing:</b> ${AFL.escapeHtml(ht)} +${an ? an.maxSingleHomeWp.toFixed(1) : "0.0"}% | ${AFL.escapeHtml(at)} +${an ? an.maxSingleAwayWp.toFixed(1) : "0.0"}%</div>
+                    <div><b>Rushed Behinds:</b> ${AFL.escapeHtml(ht)} ${w.hc?.[0] ?? 0} | ${AFL.escapeHtml(at)} ${w.ac?.[0] ?? 0} | <b>Hit Post (L/R):</b> ${AFL.escapeHtml(ht)} ${(w.hc?.[4] ?? 0) + (w.hc?.[5] ?? 0)} | ${AFL.escapeHtml(at)} ${(w.ac?.[4] ?? 0) + (w.ac?.[5] ?? 0)}</div>
+                `;
+
+                let hCum = 0, aCum = 0;
+                const qHeaders = w.qh.map((_, i) => `<th>Q${i + 1}</th>`).join("");
+                const qHomeCells = w.qh.map(q => { hCum += (q[2] || 0); return `<td>${q[0]}.${q[1]} (${hCum})</td>`; }).join("");
+                const qAwayCells = w.qa.map(q => { aCum += (q[2] || 0); return `<td>${q[0]}.${q[1]} (${aCum})</td>`; }).join("");
+                document.getElementById("quarterTable").innerHTML = `
+                    <thead><tr><th class="left">Quarter Progression</th>${qHeaders}<th>Final</th></tr></thead>
+                    <tbody>
+                        <tr><td class="left"><b>${AFL.escapeHtml(ht)}</b></td>${qHomeCells}<td><b>${m[7]}.${m[8]} (${m[9]})</b></td></tr>
+                        <tr><td class="left"><b>${AFL.escapeHtml(at)}</b></td>${qAwayCells}<td><b>${m[10]}.${m[11]} (${m[12]})</b></td></tr>
+                    </tbody>
+                `;
+
+                renderCustomCharts();
+            } else {
+                summaryPanel.style.display = "none";
+                chartsBody.style.display = "none";
+                chartsEmpty.style.display = "block";
+                pbpScoreLookup = null;
+            }
+
+            loadPlayByPlay(m[0], ht, at);
+
+            document.getElementById("boxBody").innerHTML = `<tr><td colspan="26" class="left">Loading ${yr} box score...</td></tr>`;
+            document.getElementById("boxWrap").scrollIntoView({ behavior: "smooth" });
+
+            const [seasonStats, seasonZones] = await Promise.all([
+                AFL.loadSeasonStats(yr),
+                loadSeasonZonesMatch(yr),
+            ]);
+            const matchZones = (seasonZones && seasonZones[m[0]]) ? seasonZones[m[0]] : null;
+            const hasZones = Boolean(matchZones);
+
+            document.getElementById("zoneLegend").style.display = hasZones ? "flex" : "none";
+
+            const statKeys = meta.row_fields.slice(AFL.STAT_OFFSET);
+            const idxMap = Object.fromEntries(statKeys.map((k, i) => [k, i]));
+            const boxCols = BOX_KEYS.map(k => columns.find(c => c.key === k)).filter(Boolean);
+
+            const zoneHeaders = hasZones
+                ? `<th class="left">Pos</th><th class="left" style="width:120px;">Zones (D50&middot;DM&middot;AM&middot;A50)</th><th>SC</th>`
+                : "";
+
+            document.getElementById("boxHead").innerHTML = `<tr class="col-row single-head">
+                <th class="left sticky-col">Player</th><th class="left">Team</th>
+                ${zoneHeaders}
+                ${boxCols.map(c => `<th data-key="${c.key}">${AFL.escapeHtml(c.label)}</th>`).join("")}
+            </tr>`;
+            AFL.bindTooltipEvents(document.getElementById("boxHead"), new Map(columns.map(c => [c.key, c])));
+
+            const mRows = seasonStats.filter(r => r[1] === mIdx).sort((a, b) => {
+                if (a[6] !== b[6]) return b[6] - a[6];
+                return (b[AFL.STAT_OFFSET + idxMap["disp"]] ?? 0) - (a[AFL.STAT_OFFSET + idxMap["disp"]] ?? 0);
+            });
+
+            const compQ = AFL.getComp() === "aflw" ? "&comp=aflw" : "";
+            document.getElementById("boxBody").innerHTML = mRows.map(r => {
+                const p = players[r[0]];
+                let zoneCells = "";
+                if (hasZones) {
+                    const z = matchZones[p[0]]; // [d50, dm, am, a50, sc, pos]
+                    zoneCells = z
+                        ? `<td class="left"><code>${AFL.escapeHtml(z[5] || "—")}</code></td>
+                           <td class="left">${renderZoneBarHtml(z)}</td>
+                           <td><b>${z[4]}</b></td>`
+                        : `<td class="left">&mdash;</td><td class="left">&mdash;</td><td>&mdash;</td>`;
+                }
+
+                return `<tr>
+                    <td class="left player-cell sticky-col"><a href="./player.html?id=${encodeURIComponent(p[0])}${compQ}">${AFL.escapeHtml(p[1])}</a></td>
+                    <td class="left">${AFL.escapeHtml(meta.teams[r[3]] || "")}</td>
+                    ${zoneCells}
+                    ${boxCols.map(c => {
+                        const v = r[AFL.STAT_OFFSET + idxMap[c.key]];
+                        return `<td>${v === null || v === undefined ? "&mdash;" : Number(v).toFixed(c.isRate ? c.decimals : 0)}</td>`;
+                    }).join("")}
+                </tr>`;
+            }).join("");
+        }
+
+        function getActiveSvgs() {
+            const vm = tb.viewMode.value;
+            if (vm === "overlay") return [document.getElementById("svgOverlay")].filter(Boolean);
+            if (vm === "worm") return [document.getElementById("svgWorm")].filter(Boolean);
+            if (vm === "wp") return [document.getElementById("svgWp")].filter(Boolean);
+            return [document.getElementById("svgWorm"), document.getElementById("svgWp")].filter(Boolean);
+        }
+
+        function exportSvg() {
+            const svgs = getActiveSvgs();
+            if (!svgs.length || !activeMatchItem) return;
+            const serializer = new XMLSerializer();
+            let source = "";
+            if (svgs.length === 1) {
+                source = '<?xml version="1.0" standalone="no"?>\r\n' + serializer.serializeToString(svgs[0]);
+            } else {
+                const W = Number(svgs[0].getAttribute("width")) || 920;
+                const H1 = Number(svgs[0].getAttribute("height")) || 250;
+                const H2 = Number(svgs[1].getAttribute("height")) || 250;
+                const gap = 14;
+                source = `<?xml version="1.0" standalone="no"?>\r\n<svg width="${W}" height="${H1 + H2 + gap}" viewBox="0 0 ${W} ${H1 + H2 + gap}" xmlns="http://www.w3.org/2000/svg"><g>${svgs[0].innerHTML}</g><g transform="translate(0,${H1 + gap})">${svgs[1].innerHTML}</g></svg>`;
+            }
+            const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `afl_chart_${activeMatchItem.m[1]}.svg`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function exportPng() {
+            const svgs = getActiveSvgs();
+            if (!svgs.length || !activeMatchItem) return;
+
+            const W = Number(svgs[0].getAttribute("width")) || 920;
+            const heights = svgs.map(s => Number(s.getAttribute("height")) || 250);
+            const gap = 16;
+            const totalH = heights.reduce((a, b) => a + b, 0) + (svgs.length - 1) * gap;
+
+            const canvas = document.createElement("canvas");
+            canvas.width = W * 2;
+            canvas.height = totalH * 2;
+            const ctx = canvas.getContext("2d");
+            ctx.scale(2, 2);
+
+            const bgVal = tb.bgMode.value;
+            if (bgVal !== "transparent") {
+                ctx.fillStyle = (BG_DEFAULTS[bgVal] || BG_DEFAULTS.transparent).bg;
+                ctx.fillRect(0, 0, W, totalH);
+            }
+
+            let loaded = 0;
+            let yOffset = 0;
+            const offsets = heights.map(h => {
+                const curr = yOffset;
+                yOffset += h + gap;
+                return curr;
+            });
+
+            svgs.forEach((svg, idx) => {
+                const source = new XMLSerializer().serializeToString(svg);
+                const img = new Image();
+                img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(source);
+                img.onload = () => {
+                    ctx.drawImage(img, 0, offsets[idx]);
+                    loaded++;
+                    if (loaded === svgs.length) {
+                        const a = document.createElement("a");
+                        a.download = `afl_chart_${activeMatchItem.m[1]}.png`;
+                        a.href = canvas.toDataURL("image/png");
+                        a.click();
+                    }
+                };
+            });
+        }
+
+        async function boot() {
+            const core = await AFL.loadCore();
+            meta = core.meta; columns = core.columns; players = core.players;
+            const sEl = document.getElementById("seasonSel");
+            sEl.add(new Option(`All Seasons (${meta.seasons[0]}–${meta.default_season})`, "ALL"));
+            [...meta.seasons].reverse().forEach(y => sEl.add(new Option(y, y, y === meta.default_season, y === meta.default_season)));
+            meta.teams.forEach((t, i) => document.getElementById("teamSel").add(new Option(t, i)));
+
+            AFL.bindTooltipEvents(document.getElementById("schedHead"), SCHED_TOOLTIPS);
+
+            document.querySelectorAll("#schedHead th[data-s]").forEach(th => {
+                th.addEventListener("click", () => {
+                    const k = th.dataset.s;
+                    if (sortKey === k) sortDir = sortDir === "desc" ? "asc" : "desc";
+                    else { sortKey = k; sortDir = ["margin", "lc", "cb", "ten", "dra", "gr"].includes(k) ? "desc" : "asc"; }
+                    renderMatches();
+                });
+            });
+
+            sEl.addEventListener("change", loadSeasonData);
+            document.getElementById("roundSel").addEventListener("change", renderMatches);
+            document.getElementById("teamSel").addEventListener("change", renderMatches);
+            document.getElementById("maxRowsSel").addEventListener("change", renderMatches);
+
+            document.getElementById("pbpQuarterSel").addEventListener("change", filterPbp);
+            document.getElementById("pbpTeamSel").addEventListener("change", filterPbp);
+            document.getElementById("pbpEventSel").addEventListener("change", filterPbp);
+            document.getElementById("pbpSearch").addEventListener("input", filterPbp);
+
+            tb.bgMode.addEventListener("change", () => {
+                const def = BG_DEFAULTS[tb.bgMode.value] || BG_DEFAULTS.transparent;
+                tb.textColor.value = def.text;
+                tb.gridColor.value = def.grid;
+                renderCustomCharts();
+            });
+
+            [tb.viewMode, tb.shadeWorm, tb.shadeWp, tb.showDots, tb.fontSize, tb.labelPos, tb.homeColor, tb.awayColor, tb.textColor, tb.gridColor].forEach(el => {
+                el.addEventListener("change", renderCustomCharts);
+                el.addEventListener("input", renderCustomCharts);
+            });
+            document.getElementById("exportPngBtn").addEventListener("click", exportPng);
+            document.getElementById("exportSvgBtn").addEventListener("click", exportSvg);
+
+            loadSeasonData();
+        }
+        boot();
+    })();
+    </script>
+</body>
+</html>

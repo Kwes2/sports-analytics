@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Server Dashboard - Reference Hub</title>
+    <title>Server Telemetry</title>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -16,119 +16,146 @@
         header {
             border-bottom: 2px solid #333;
             padding-bottom: 12px;
-            margin-bottom: 25px;
+            margin-bottom: 20px;
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
-            gap: 15px;
+            gap: 12px;
         }
         .sport-nav {
             display: flex;
-            gap: 8px;
+            align-items: center;
+            gap: 12px;
             font-size: 14px;
             font-weight: 600;
-            flex-wrap: wrap;
         }
-        .sport-nav a {
+        .home-link {
             color: #333;
             text-decoration: none;
             padding: 5px 10px;
             border-radius: 4px;
             background: #eee;
         }
-        .sport-nav a:hover, .sport-nav a.active {
-            background-color: #333;
-            color: #fff;
-        }
-        .hub-container { max-width: 1000px; }
-        h1 { font-size: 24px; margin: 0 0 6px 0; }
-        h2 { font-size: 16px; border-bottom: 1px solid #ddd; padding-bottom: 6px; margin-top: 30px; }
-        p.subtitle { color: #666; font-size: 14px; margin-top: 0; }
-        
-        .top-actions {
+        .home-link:hover { background-color: #333; color: #fff; }
+        .module-title { font-size: 20px; font-weight: 700; }
+
+        .page-tabs {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
+            gap: 8px;
             margin-bottom: 20px;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 10px;
         }
-        button {
-            background: #28a745;
-            color: white;
+        .tab-btn {
+            background: #eee;
+            color: #333;
             border: none;
-            padding: 8px 16px;
-            font-size: 14px;
+            padding: 7px 14px;
+            font-size: 13px;
             font-weight: 600;
             border-radius: 4px;
             cursor: pointer;
-            transition: background 0.15s;
         }
-        button:hover { background: #218838; }
-        button:disabled { background: #ccc; cursor: not-allowed; }
+        .tab-btn.active { background: #222; color: #fff; }
+
+        .hub-container { max-width: 1050px; }
+        h2 { font-size: 15px; border-bottom: 1px solid #ddd; padding-bottom: 6px; margin-top: 26px; }
+        p.subtitle { color: #666; font-size: 13px; margin: 0; }
+
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .btn-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+        button.action {
+            background: #28a745;
+            color: white;
+            border: none;
+            padding: 7px 13px;
+            font-size: 13px;
+            font-weight: 600;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button.action:hover { opacity: 0.9; }
+        button.action:disabled { background: #ccc; cursor: not-allowed; }
+        button.secondary { background: #555; }
+        button.blue { background: #0056b3; }
+        button.warn { background: #d97706; }
+        button.danger { background: #b91c1c; }
+
+        .control-panel {
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 14px 16px;
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .control-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .control-row:last-child { border-bottom: none; padding-bottom: 0; }
+        .control-label { font-size: 13px; font-weight: 600; color: #333; }
+        .control-sub { font-size: 12px; color: #666; }
 
         .grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
             gap: 12px;
         }
         .card {
             border: 1px solid #ddd;
-            padding: 12px 14px;
+            padding: 11px 13px;
             background: #fff;
             border-radius: 6px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
         }
         .card h3 { margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #666; }
-        .stat-value { font-size: 17px; font-weight: bold; font-variant-numeric: tabular-nums; color: #111; }
-        
-        /* Storage Bar Styles */
+        .stat-value { font-size: 16px; font-weight: bold; font-variant-numeric: tabular-nums; color: #111; }
+
         .storage-box {
             background: #fff;
             border: 1px solid #ddd;
             border-radius: 6px;
             padding: 16px;
-            margin-top: 15px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+            margin-top: 12px;
         }
         .storage-summary {
             display: flex;
             justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
             font-size: 13px;
             font-weight: 600;
             margin-bottom: 10px;
         }
         .progress-bar-container {
             display: flex;
-            height: 28px;
+            height: 26px;
             width: 100%;
             background-color: #e9ecef;
             border-radius: 4px;
             overflow: hidden;
             border: 1px solid #ccc;
         }
-        .bar-segment {
-            height: 100%;
-            position: relative;
-            transition: width 0.3s ease;
-        }
-        .bar-segment:hover { opacity: 0.85; cursor: pointer; }
-        .legend-grid {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-top: 14px;
-            font-size: 12px;
-        }
-        .legend-item {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-        .legend-color {
-            width: 12px;
-            height: 12px;
-            border-radius: 2px;
-        }
+        .bar-segment { height: 100%; }
+        .legend-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; font-size: 12px; }
+        .legend-item { display: flex; align-items: center; gap: 6px; }
+        .legend-color { width: 12px; height: 12px; border-radius: 2px; }
 
         .badge {
             display: inline-block;
@@ -139,12 +166,13 @@
         }
         .badge-active { background: #e6f4ea; color: #137333; }
         .badge-inactive { background: #fce8e6; color: #c5221f; }
+        .badge-neutral { background: #e8eaed; color: #3c4043; }
 
         table {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 15px;
-            font-size: 14px;
+            margin-top: 12px;
+            font-size: 13px;
             background: #fff;
             border: 1px solid #ddd;
             border-radius: 6px;
@@ -152,7 +180,7 @@
         }
         th, td {
             text-align: left;
-            padding: 9px 12px;
+            padding: 8px 11px;
             border-bottom: 1px solid #eee;
             font-variant-numeric: tabular-nums;
         }
@@ -168,314 +196,491 @@
             border-radius: 6px;
             line-height: 1.5;
             overflow-x: auto;
-            margin-top: 15px;
+            margin-top: 12px;
         }
-        .log-entry { margin-bottom: 4px; }
+        .hidden { display: none; }
+        input[type="password"] {
+            padding: 6px 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 13px;
+        }
     </style>
 </head>
 <body>
 
-    <header>
-        <div>
-            <h1>Server Telemetry</h1>
-        </div>
-        <div class="sport-nav">
-            <a href="../">Hub</a>
-            <a href="../nba/">NBA</a>
-            <a href="../afl/">AFL</a>
-            <a href="../nfl/">NFL</a>
-            <a href="../nhl/">NHL</a>
-            <a href="../f1/">F1</a>
-            <a href="../inaturalist/">iNaturalist</a>
-            <a href="../national-parks/">Parks</a>
-            <a href="./" class="active">Server</a>
-        </div>
-    </header>
+<header>
+    <div class="sport-nav">
+        <a href="../" class="home-link">&larr; Home</a>
+        <span class="module-title">Server Telemetry &amp; Controls</span>
+    </div>
+    <div class="btn-group" id="auth-box">
+        <span id="auth-status" class="badge badge-neutral">Checking auth...</span>
+        <input type="password" id="auth-pw" placeholder="Admin password" style="display:none;">
+        <button class="action secondary" id="auth-btn" onclick="unlockControls()" style="display:none;">Unlock</button>
+    </div>
+</header>
 
-    <div class="hub-container">
-        <div class="top-actions">
-            <div>
-                <p class="subtitle" id="last-updated">Status: Ready</p>
+<div class="hub-container">
+    <div class="page-tabs">
+        <button class="tab-btn active" onclick="switchTab('overview', this)">Overview &amp; Controls</button>
+        <button class="tab-btn" onclick="switchTab('logs', this)">Logs &amp; HDD Diagnostics</button>
+    </div>
+
+    <!-- OVERVIEW TAB -->
+    <div id="tab-overview">
+        <div class="toolbar">
+            <p class="subtitle" id="last-updated">Status: Ready (RAM telemetry — 0 disk writes)</p>
+            <div class="btn-group">
+                <button class="action" id="refresh-btn" onclick="triggerRefresh({})">Refresh Stats</button>
+                <button class="action secondary" onclick="triggerRefresh({wake:1})">Refresh + Peek GPU</button>
+                <button class="action blue admin-only" onclick="triggerRefresh({smart:1})">Check HDD SMART/APM</button>
+                <button class="action blue admin-only" onclick="triggerRefresh({scan:1})">Scan Disk Footprint</button>
             </div>
-            <div style="display:flex; gap:8px;">
-                <button id="refresh-btn" onclick="triggerRefresh(false)">Refresh Hardware Stats</button>
-                <button id="peek-btn" style="background:#555;" onclick="triggerRefresh(true)">Refresh + Peek GPU</button>
+        </div>
+
+        <div class="control-panel">
+            <div class="control-row">
+                <div>
+                    <div class="control-label">CPU Frequency Ceiling (<span id="cpu-mode-label">—</span>)</div>
+                    <div class="control-sub">Swap between 1.50 GHz Eco (Turbo Off) and Full Hardware Turbo (3.10 GHz) for heavy compute</div>
+                </div>
+                <div class="btn-group">
+                    <button class="action admin-only" onclick="setCpuMode('eco')">1.5 GHz Eco</button>
+                    <button class="action warn admin-only" onclick="setCpuMode('full')">Full 3.1 GHz Turbo</button>
+                </div>
             </div>
+            <div class="control-row">
+                <div>
+                    <div class="control-label">Suspend Server to RAM (S3 Sleep + Auto-Wake)</div>
+                    <div class="control-sub">Puts CPU, Wi-Fi &amp; HDD completely off (~0.5W) and wakes automatically via RTC timer</div>
+                </div>
+                <div class="btn-group">
+                    <button class="action danger admin-only" onclick="suspendServer(1)">Sleep 1h</button>
+                    <button class="action danger admin-only" onclick="suspendServer(5)">Sleep 5h</button>
+                    <button class="action danger admin-only" onclick="suspendServer(10)">Sleep 10h</button>
+                </div>
+            </div>
+            <div class="control-row">
+                <div>
+                    <div class="control-label">HDD Power Control (<code>/dev/sda</code>)</div>
+                    <div class="control-sub">State: <b id="hdd-state-inline">—</b> | APM: <b id="hdd-apm-inline">—</b> | Runtime PM: <b id="hdd-rtpm-inline">—</b></div>
+                </div>
+                <div class="btn-group">
+                    <button class="action secondary admin-only" onclick="hddStandby()">Flush &amp; Standby Now</button>
+                </div>
+            </div>
+        </div>
+
+        <h2>System, Thermal &amp; Power Health</h2>
+        <div class="grid">
+            <div class="card"><h3>Uptime</h3><div class="stat-value" id="uptime-val">—</div></div>
+            <div class="card"><h3>CPU Package</h3><div class="stat-value" id="cpu-temp-val">—</div></div>
+            <div class="card"><h3>AMD GPU Temp / PM</h3><div class="stat-value" id="gpu-temp-val">—</div></div>
+            <div class="card"><h3>Wi-Fi Temp / Save</h3><div class="stat-value" id="wifi-temp-val">—</div></div>
+            <div class="card"><h3>CPU Freq / Cap</h3><div class="stat-value" id="freq-val">—</div></div>
+            <div class="card"><h3>CPU EPP / Turbo</h3><div class="stat-value" id="epp-val">—</div></div>
+            <div class="card"><h3>Load Average</h3><div class="stat-value" id="load-val">—</div></div>
+            <div class="card"><h3>Battery / Power</h3><div class="stat-value" id="battery-val">—</div></div>
+            <div class="card"><h3>RAM Usage</h3><div class="stat-value" id="ram-val">—</div></div>
+            <div class="card"><h3>Swap Usage</h3><div class="stat-value" id="swap-val">—</div></div>
+            <div class="card"><h3>Free Disk Space</h3><div class="stat-value" id="disk-free-val">—</div></div>
+            <div class="card"><h3>HDD Load / Start-Stop</h3><div class="stat-value" id="hdd-smart-val">—</div></div>
         </div>
 
         <h2>Physical Storage Breakdown</h2>
         <div class="storage-box">
             <div class="storage-summary">
                 <span id="storage-used-text">Used: —</span>
-                <span id="storage-project-text">This Project: —</span>
+                <span id="storage-project-text">sports-analytics: —</span>
                 <span id="storage-total-text">Total Disk: —</span>
             </div>
-            
-            <div class="progress-bar-container" id="storage-bar">
-                <!-- Bar segments injected by JS -->
-            </div>
-
-            <div class="legend-grid" id="storage-legend">
-                <!-- Legend items injected by JS -->
-            </div>
+            <div class="progress-bar-container" id="storage-bar"></div>
+            <div class="legend-grid" id="storage-legend"></div>
         </div>
 
-        <h2>System & Thermal Health</h2>
+        <h2>Network &amp; Tailscale</h2>
         <div class="grid">
-            <div class="card">
-                <h3>Uptime</h3>
-                <div class="stat-value" id="uptime-val">—</div>
-            </div>
-            <div class="card">
-                <h3>CPU Package</h3>
-                <div class="stat-value" id="cpu-temp-val">—</div>
-            </div>
-            <div class="card">
-                <h3>AMD GPU Temp</h3>
-                <div class="stat-value" id="gpu-temp-val">—</div>
-            </div>
-            <div class="card">
-                <h3>Wi-Fi Temp</h3>
-                <div class="stat-value" id="wifi-temp-val">—</div>
-            </div>
-            <div class="card">
-                <h3>CPU Frequency</h3>
-                <div class="stat-value" id="freq-val">—</div>
-            </div>
-            <div class="card">
-                <h3>Load Average</h3>
-                <div class="stat-value" id="load-val">—</div>
-            </div>
-            <div class="card">
-                <h3>Battery / Power</h3>
-                <div class="stat-value" id="battery-val">—</div>
-            </div>
-            <div class="card">
-                <h3>RAM Usage</h3>
-                <div class="stat-value" id="ram-val">—</div>
-            </div>
-            <div class="card">
-                <h3>Swap Usage</h3>
-                <div class="stat-value" id="swap-val">—</div>
-            </div>
-            <div class="card">
-                <h3>Free Disk Space</h3>
-                <div class="stat-value" id="disk-free-val">—</div>
-            </div>
-        </div>
-
-        <h2>Network & Tailscale</h2>
-        <div class="grid">
-            <div class="card">
-                <h3>Local Wi-Fi IP</h3>
-                <div class="stat-value" id="local-ip-val">—</div>
-            </div>
-            <div class="card">
-                <h3>Tailscale IP</h3>
-                <div class="stat-value" id="ts-ip-val">—</div>
-            </div>
-            <div class="card">
-                <h3>Tailscale Status</h3>
-                <div class="stat-value" id="ts-status-val">—</div>
-            </div>
-            <div class="card">
-                <h3>Tailnet FQDN</h3>
-                <div class="stat-value" id="ts-dns-val" style="font-size: 13px; font-weight: normal; word-break: break-all;">—</div>
-            </div>
+            <div class="card"><h3>Local Wi-Fi IP</h3><div class="stat-value" id="local-ip-val">—</div></div>
+            <div class="card"><h3>Tailscale IP</h3><div class="stat-value" id="ts-ip-val">—</div></div>
+            <div class="card"><h3>Tailscale Status</h3><div class="stat-value" id="ts-status-val">—</div></div>
+            <div class="card"><h3>Tailnet FQDN</h3><div class="stat-value" id="ts-dns-val" style="font-size:13px;font-weight:normal;word-break:break-all;">—</div></div>
         </div>
 
         <h2>Core Services</h2>
         <table>
-            <thead>
-                <tr>
-                    <th>Service Name</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody id="services-table">
-                <tr><td colspan="2">Loading...</td></tr>
-            </tbody>
+            <thead><tr><th>Service Name</th><th>Status</th></tr></thead>
+            <tbody id="services-table"><tr><td colspan="2">Loading...</td></tr></tbody>
         </table>
 
-        <h2>Module Storage Footprint (sports-analytics)</h2>
+        <h2>Module Storage Footprint (On-Demand Scan)</h2>
         <table>
-            <thead>
-                <tr>
-                    <th>Module Directory</th>
-                    <th>Size on Disk</th>
-                </tr>
-            </thead>
-            <tbody id="module-table">
-                <tr><td colspan="2">Click refresh to load stats...</td></tr>
-            </tbody>
+            <thead><tr><th>Module Directory</th><th>Size on Disk</th></tr></thead>
+            <tbody id="module-table"><tr><td colspan="2">Click "Scan Disk Footprint" to calculate folder sizes.</td></tr></tbody>
         </table>
-
-        <h2>System Warnings & Errors (journalctl)</h2>
-        <div class="log-box" id="logs-container">
-            Loading logs...
-        </div>
     </div>
 
-    <script>
-        // Palette for storage segments
-        const PALETTE = [
-            "#0056b3", "#17a2b8", "#28a745", "#ffc107", "#fd7e14", 
-            "#6f42c1", "#e83e8c", "#20c997", "#6c757d", "#343a40"
-        ];
+    <!-- LOGS & HDD DIAGNOSTICS TAB -->
+    <div id="tab-logs" class="hidden">
+        <div class="toolbar">
+            <p class="subtitle">All monitoring data is kept strictly in RAM (<code>/tmp</code>) to prevent HDD writes.</p>
+            <div class="btn-group">
+                <button class="action" onclick="loadLogs()">Refresh Logs</button>
+                <button class="action blue admin-only" onclick="runIoTrace()">Run 10s Root HDD I/O Trace</button>
+            </div>
+        </div>
 
-        function renderStorageBar(data) {
-            const hw = data.hardware;
-            const totalBytes = hw.disk_total_bytes;
-            const bar = document.getElementById('storage-bar');
-            const legend = document.getElementById('storage-legend');
-            bar.innerHTML = '';
-            legend.innerHTML = '';
+        <h2>Last 1 Hour HDD Activity (Passive Kernel Counter Ring Buffer)</h2>
+        <div class="grid">
+            <div class="card"><h3>Window</h3><div class="stat-value" id="hdd1h-win">—</div></div>
+            <div class="card"><h3>Total Read (1h)</h3><div class="stat-value" id="hdd1h-read">—</div></div>
+            <div class="card"><h3>Total Write (1h)</h3><div class="stat-value" id="hdd1h-write">—</div></div>
+            <div class="card"><h3>Active 15s Intervals</h3><div class="stat-value" id="hdd1h-active">—</div></div>
+        </div>
 
-            document.getElementById('storage-used-text').innerText = `Total Used: ${hw.disk_used} (${hw.disk_percent})`;
-            document.getElementById('storage-project-text').innerText = `sports-analytics: ${hw.project_total_formatted}`;
-            document.getElementById('storage-total-text').innerText = `Total Disk: ${hw.disk_total}`;
+        <div id="io-trace-box" class="storage-box hidden">
+            <strong>10-Second Process Attribution (<code>/proc/&lt;pid&gt;/io</code>):</strong>
+            <p class="subtitle" id="io-trace-summary"></p>
+            <table>
+                <thead><tr><th>PID</th><th>Process</th><th>Read (KB)</th><th>Write (KB)</th></tr></thead>
+                <tbody id="io-trace-table"></tbody>
+            </table>
+        </div>
 
-            // Segment 1: System (outside this project)
-            const sysPct = (hw.system_used_bytes / totalBytes) * 100;
-            const sysEl = document.createElement('div');
-            sysEl.className = 'bar-segment';
-            sysEl.style.width = `${sysPct}%`;
-            sysEl.style.backgroundColor = '#495057';
-            sysEl.title = `[System OS & Outside]: ${hw.system_used_formatted} (${sysPct.toFixed(1)}%)`;
-            bar.appendChild(sysEl);
+        <table>
+            <thead><tr><th>Time</th><th>Read (KB)</th><th>Write (KB)</th><th>SATA Runtime PM</th></tr></thead>
+            <tbody id="hdd1h-table"><tr><td colspan="4">No HDD activity recorded yet in window.</td></tr></tbody>
+        </table>
 
-            addLegendItem('[System / OS]', hw.system_used_formatted, '#495057');
+        <h2>24-Hour Power &amp; Disk Audit Logger (<code>/tmp/power_audit.csv</code>)</h2>
+        <div class="control-panel">
+            <div class="control-row">
+                <div>
+                    <div class="control-label">Logger Status: <span id="audit-status-text">—</span></div>
+                    <div class="control-sub">Samples every 10 minutes (144 samples = 24 hours) into tmpfs RAM</div>
+                </div>
+                <div class="btn-group">
+                    <button class="action admin-only" onclick="controlLogger('start', false)">Start 24h Log</button>
+                    <button class="action warn admin-only" onclick="controlLogger('start', true)">Restart Fresh 24h</button>
+                    <button class="action danger admin-only" onclick="controlLogger('stop', false)">Stop</button>
+                    <a href="api/audit-csv" style="text-decoration:none;"><button class="action secondary">Download CSV</button></a>
+                </div>
+            </div>
+        </div>
 
-            // Segments 2+: Modules
-            data.modules.forEach((mod, idx) => {
-                const modPct = (mod.size_bytes / totalBytes) * 100;
-                if (modPct > 0.05) { // Only render visible width
-                    const color = PALETTE[idx % PALETTE.length];
-                    const modEl = document.createElement('div');
-                    modEl.className = 'bar-segment';
-                    modEl.style.width = `${modPct}%`;
-                    modEl.style.backgroundColor = color;
-                    modEl.title = `/${mod.name}/: ${mod.size_formatted} (${modPct.toFixed(2)}%)`;
-                    bar.appendChild(modEl);
+        <div style="overflow-x:auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Timestamp</th><th>CPU</th><th>GPU</th><th>Wi-Fi</th><th>MHz</th>
+                        <th>Load</th><th>RAM (MB)</th><th>R (MB)</th><th>W (MB)</th><th>Conns</th><th>Top Procs</th>
+                    </tr>
+                </thead>
+                <tbody id="audit-table"><tr><td colspan="11">No samples yet.</td></tr></tbody>
+            </table>
+        </div>
 
-                    addLegendItem(`/${mod.name}/`, mod.size_formatted, color);
-                }
-            });
+        <h2>System Warnings &amp; Errors (<code>journalctl -p 3</code>)</h2>
+        <div class="log-box" id="logs-container">Loading logs...</div>
+    </div>
+</div>
 
-            // Segment Last: Free Space
-            const freePct = (hw.disk_free_bytes / totalBytes) * 100;
-            const freeEl = document.createElement('div');
-            freeEl.className = 'bar-segment';
-            freeEl.style.width = `${freePct}%`;
-            freeEl.style.backgroundColor = '#e9ecef';
-            freeEl.title = `Free Space: ${hw.disk_free} (${freePct.toFixed(1)}%)`;
-            bar.appendChild(freeEl);
+<script>
+const PALETTE = ["#0056b3","#17a2b8","#28a745","#ffc107","#fd7e14","#6f42c1","#e83e8c","#20c997","#6c757d","#343a40"];
+let AUTH_TOKEN = localStorage.getItem('server_admin_token') || '';
 
-            addLegendItem('Free Space', hw.disk_free, '#cccccc');
-        }
+function authHeaders(extra = {}) {
+    const h = { ...extra };
+    if (AUTH_TOKEN) h['Authorization'] = 'Bearer ' + AUTH_TOKEN;
+    return h;
+}
 
-        function addLegendItem(label, sizeStr, color) {
-            const legend = document.getElementById('storage-legend');
-            const item = document.createElement('div');
-            item.className = 'legend-item';
-            item.innerHTML = `<span class="legend-color" style="background:${color};"></span><b>${label}:</b> ${sizeStr}`;
-            legend.appendChild(item);
-        }
+function updateAuthUI(configured, valid) {
+    const badge = document.getElementById('auth-status');
+    const pw = document.getElementById('auth-pw');
+    const btn = document.getElementById('auth-btn');
+    document.querySelectorAll('.admin-only').forEach(el => { el.disabled = !valid; });
+    if (!configured) {
+        badge.className = 'badge badge-inactive';
+        badge.innerText = 'No .auth.json set';
+        pw.style.display = 'none'; btn.style.display = 'none';
+    } else if (valid) {
+        badge.className = 'badge badge-active';
+        badge.innerText = 'Controls Unlocked';
+        pw.style.display = 'none'; btn.style.display = 'none';
+    } else {
+        badge.className = 'badge badge-neutral';
+        badge.innerText = 'Controls Locked';
+        pw.style.display = 'inline-block'; btn.style.display = 'inline-block';
+    }
+}
 
-        function loadStats() {
-            fetch('stats.json?' + new Date().getTime())
-                .then(res => res.json())
-                .then(data => {
-                    const hw = data.hardware;
-                    document.getElementById('uptime-val').innerText = hw.uptime;
-                    document.getElementById('cpu-temp-val').innerText = hw.cpu_temp;
-                    document.getElementById('gpu-temp-val').innerText = hw.gpu_temp;
-                    document.getElementById('wifi-temp-val').innerText = hw.wifi_temp;
-                    document.getElementById('freq-val').innerText = hw.cpu_freq;
-                    document.getElementById('load-val').innerText = hw.load_avg;
-                    document.getElementById('battery-val').innerText = hw.battery;
-                    document.getElementById('ram-val').innerText = `${hw.ram_used} / ${hw.ram_total}`;
-                    document.getElementById('swap-val').innerText = hw.swap_used;
-                    document.getElementById('disk-free-val').innerText = `${hw.disk_free} (${(100 - parseFloat(hw.disk_percent)).toFixed(1)}%)`;
-
-                    renderStorageBar(data);
-
-                    // Network
-                    const net = data.network || {};
-                    document.getElementById('local-ip-val').innerText = net.local_ip || '—';
-                    document.getElementById('ts-ip-val').innerText = net.tailscale_ip || '—';
-                    document.getElementById('ts-status-val').innerHTML = net.tailscale_status === 'Running' 
-                        ? `<span class="badge badge-active">RUNNING</span>` 
-                        : `<span class="badge badge-inactive">${net.tailscale_status}</span>`;
-                    document.getElementById('ts-dns-val').innerText = net.tailscale_dns || '—';
-
-                    // Services
-                    const servTbody = document.getElementById('services-table');
-                    servTbody.innerHTML = '';
-                    for (const [srv, status] of Object.entries(data.services || {})) {
-                        const tr = document.createElement('tr');
-                        const badgeClass = status === 'active' ? 'badge-active' : 'badge-inactive';
-                        tr.innerHTML = `<td><code>${srv}.service</code></td><td><span class="badge ${badgeClass}">${status.toUpperCase()}</span></td>`;
-                        servTbody.appendChild(tr);
-                    }
-
-                    // Modules Table
-                    const tbody = document.getElementById('module-table');
-                    tbody.innerHTML = '';
-                    
-                    // Add whole project row first
-                    const projTr = document.createElement('tr');
-                    projTr.style.background = '#f9f9f9';
-                    projTr.innerHTML = `<td><strong>[Total sports-analytics project]</strong></td><td><b>${hw.project_total_formatted}</b></td>`;
-                    tbody.appendChild(projTr);
-
-                    data.modules.forEach(mod => {
-                        const tr = document.createElement('tr');
-                        tr.innerHTML = `<td><code>/${mod.name}/</code></td><td>${mod.size_formatted}</td>`;
-                        tbody.appendChild(tr);
-                    });
-
-                    // Logs
-                    const logContainer = document.getElementById('logs-container');
-                    logContainer.innerHTML = '';
-                    (data.logs || []).forEach(line => {
-                        const div = document.createElement('div');
-                        div.className = 'log-entry';
-                        div.innerText = line;
-                        logContainer.appendChild(div);
-                    });
-
-                    document.getElementById('last-updated').innerText = `Last updated: ${new Date().toLocaleTimeString()}`;
-                })
-                .catch(err => {
-                    console.error('Error loading stats:', err);
-                });
-        }
-
-        function triggerRefresh(wakeGpu = false) {
-            const btn = document.getElementById('refresh-btn');
-            const peekBtn = document.getElementById('peek-btn');
-            btn.disabled = true;
-            peekBtn.disabled = true;
-            btn.innerText = 'Gathering...';
-
-            const url = wakeGpu ? 'api/refresh?wake=1' : 'api/refresh';
-            fetch(url)
-                .then(res => res.json())
-                .then(() => {
-                    loadStats();
-                })
-                .catch(() => {
-                    alert('Failed to trigger refresh endpoint.');
-                })
-                .finally(() => {
-                    btn.disabled = false;
-                    peekBtn.disabled = false;
-                    btn.innerText = 'Refresh Hardware Stats';
-                });
-        }
-
+function unlockControls() {
+    const pw = document.getElementById('auth-pw').value;
+    fetch('api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pw })
+    }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
+        if (!ok) return alert(d.message || 'Login failed');
+        AUTH_TOKEN = d.token;
+        localStorage.setItem('server_admin_token', AUTH_TOKEN);
+        document.getElementById('auth-pw').value = '';
         loadStats();
-    </script>
+    });
+}
+
+function switchTab(name, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-overview').classList.toggle('hidden', name !== 'overview');
+    document.getElementById('tab-logs').classList.toggle('hidden', name !== 'logs');
+    if (name === 'logs') loadLogs();
+}
+
+function renderStorageBar(data) {
+    const hw = data.hardware;
+    const total = hw.disk_total_bytes;
+    const bar = document.getElementById('storage-bar');
+    const legend = document.getElementById('storage-legend');
+    bar.innerHTML = ''; legend.innerHTML = '';
+
+    document.getElementById('storage-used-text').innerText = `Total Used: ${hw.disk_used} (${hw.disk_percent})`;
+    document.getElementById('storage-project-text').innerText = `sports-analytics: ${hw.project_total_formatted}`;
+    document.getElementById('storage-total-text').innerText = `Total Disk: ${hw.disk_total}`;
+
+    const addSeg = (pct, color, title) => {
+        const el = document.createElement('div');
+        el.className = 'bar-segment';
+        el.style.width = `${pct}%`;
+        el.style.backgroundColor = color;
+        el.title = title;
+        bar.appendChild(el);
+    };
+    const addLeg = (label, sizeStr, color) => {
+        const item = document.createElement('div');
+        item.className = 'legend-item';
+        item.innerHTML = `<span class="legend-color" style="background:${color};"></span><b>${label}:</b> ${sizeStr}`;
+        legend.appendChild(item);
+    };
+
+    if (hw.system_used_bytes !== null && data.modules.length) {
+        const sysPct = (hw.system_used_bytes / total) * 100;
+        addSeg(sysPct, '#495057', `System/OS: ${hw.system_used_formatted}`);
+        addLeg('[System / OS]', hw.system_used_formatted, '#495057');
+        data.modules.forEach((mod, i) => {
+            const pct = (mod.size_bytes / total) * 100;
+            if (pct > 0.05) {
+                const c = PALETTE[i % PALETTE.length];
+                addSeg(pct, c, `/${mod.name}/: ${mod.size_formatted}`);
+                addLeg(`/${mod.name}/`, mod.size_formatted, c);
+            }
+        });
+    } else {
+        const usedPct = (hw.disk_used_bytes / total) * 100;
+        addSeg(usedPct, '#495057', `Used: ${hw.disk_used}`);
+        addLeg('Used (Click Scan for module split)', hw.disk_used, '#495057');
+    }
+    const freePct = (hw.disk_free_bytes / total) * 100;
+    addSeg(freePct, '#e9ecef', `Free Space: ${hw.disk_free}`);
+    addLeg('Free Space', hw.disk_free, '#cccccc');
+}
+
+function renderData(data) {
+    updateAuthUI(data.auth_configured, data.auth_valid);
+    const hw = data.hardware;
+    document.getElementById('uptime-val').innerText = hw.uptime;
+    document.getElementById('cpu-temp-val').innerText = hw.cpu_temp;
+    document.getElementById('gpu-temp-val').innerText = `${hw.gpu_temp} (${hw.gpu_power_state})`;
+    document.getElementById('wifi-temp-val').innerText = `${hw.wifi_temp} (PS: ${hw.wifi_power_save})`;
+    document.getElementById('freq-val').innerText = `${hw.cpu_freq} / ${hw.cpu_max_freq}`;
+    document.getElementById('epp-val').innerText = `${hw.cpu_epp} (Turbo: ${hw.cpu_turbo})`;
+    document.getElementById('cpu-mode-label').innerText = hw.cpu_mode === 'full' ? 'FULL TURBO' : '1.5 GHz ECO';
+    document.getElementById('load-val').innerText = hw.load_avg;
+    document.getElementById('battery-val').innerText = hw.battery;
+    document.getElementById('ram-val').innerText = `${hw.ram_used} / ${hw.ram_total}`;
+    document.getElementById('swap-val').innerText = hw.swap_used;
+    document.getElementById('disk-free-val').innerText = `${hw.disk_free} (${(100 - parseFloat(hw.disk_percent)).toFixed(1)}%)`;
+
+    const hdd = hw.hdd || {};
+    document.getElementById('hdd-state-inline').innerText = hdd.drive_state;
+    document.getElementById('hdd-apm-inline').innerText = hdd.apm_level;
+    document.getElementById('hdd-rtpm-inline').innerText = hdd.runtime_pm;
+    document.getElementById('hdd-smart-val').innerText = (hdd.load_cycles !== '—') ? `${hdd.load_cycles} / ${hdd.start_stops}` : `PM: ${hdd.runtime_pm}`;
+
+    renderStorageBar(data);
+
+    const net = data.network || {};
+    document.getElementById('local-ip-val').innerText = net.local_ip || '—';
+    document.getElementById('ts-ip-val').innerText = net.tailscale_ip || '—';
+    document.getElementById('ts-status-val').innerHTML = net.tailscale_status === 'Running'
+        ? `<span class="badge badge-active">RUNNING</span>`
+        : `<span class="badge badge-inactive">${net.tailscale_status}</span>`;
+    document.getElementById('ts-dns-val').innerText = net.tailscale_dns || '—';
+
+    const servTbody = document.getElementById('services-table');
+    servTbody.innerHTML = '';
+    for (const [srv, status] of Object.entries(data.services || {})) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td><code>${srv}.service</code></td><td><span class="badge ${status === 'active' ? 'badge-active' : 'badge-inactive'}">${status.toUpperCase()}</span></td>`;
+        servTbody.appendChild(tr);
+    }
+
+    const tbody = document.getElementById('module-table');
+    tbody.innerHTML = '';
+    if (data.modules.length) {
+        const projTr = document.createElement('tr');
+        projTr.style.background = '#f9f9f9';
+        projTr.innerHTML = `<td><strong>[Total sports-analytics]</strong> (scanned ${hw.modules_scanned_at})</td><td><b>${hw.project_total_formatted}</b></td>`;
+        tbody.appendChild(projTr);
+        data.modules.forEach(mod => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td><code>/${mod.name}/</code></td><td>${mod.size_formatted}</td>`;
+            tbody.appendChild(tr);
+        });
+    } else {
+        tbody.innerHTML = '<tr><td colspan="2">Not scanned yet (avoids waking HDD). Click "Scan Disk Footprint" when needed.</td></tr>';
+    }
+
+    document.getElementById('last-updated').innerText = `Updated: ${data.generated_at} (RAM telemetry — 0 disk writes)`;
+}
+
+function loadStats() {
+    fetch('api/stats', { headers: authHeaders() })
+        .then(r => r.json())
+        .then(renderData)
+        .catch(e => console.error(e));
+}
+
+function triggerRefresh({ wake = 0, scan = 0, smart = 0 }) {
+    const params = new URLSearchParams();
+    if (wake) params.set('wake', '1');
+    if (scan) params.set('scan', '1');
+    if (smart) params.set('smart', '1');
+    fetch('api/refresh?' + params.toString(), { headers: authHeaders() })
+        .then(r => r.json().then(d => ({ ok: r.ok, d })))
+        .then(({ ok, d }) => {
+            if (!ok) return alert(d.message || 'Refresh failed');
+            renderData(d);
+        });
+}
+
+function setCpuMode(mode) {
+    fetch('api/cpu-mode', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ mode })
+    }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
+        if (!ok) return alert(d.message);
+        loadStats();
+    });
+}
+
+function suspendServer(hours) {
+    if (!confirm(`Suspend server to RAM for ${hours} hour(s)? The site will be unreachable until it wakes.`)) return;
+    fetch('api/suspend', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ hours })
+    }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
+        if (!ok) return alert(d.message);
+        alert(`Server suspending to RAM for ${hours}h...`);
+    });
+}
+
+function hddStandby() {
+    fetch('api/hdd-standby', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' })
+    }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
+        alert(d.message || 'Done');
+    });
+}
+
+function loadLogs() {
+    fetch('api/logs', { headers: authHeaders() }).then(r => r.json()).then(d => {
+        const h1 = d.hdd_1h;
+        document.getElementById('hdd1h-win').innerText = `${h1.window_minutes} min (${h1.window_samples} pts)`;
+        document.getElementById('hdd1h-read').innerText = `${h1.total_read_mb} MB`;
+        document.getElementById('hdd1h-write').innerText = `${h1.total_write_mb} MB`;
+        document.getElementById('hdd1h-active').innerText = `${h1.active_intervals} / ${h1.window_samples}`;
+
+        const htb = document.getElementById('hdd1h-table');
+        htb.innerHTML = '';
+        if (!h1.recent_events.length) {
+            htb.innerHTML = '<tr><td colspan="4">0 KB physical HDD I/O detected in recorded window!</td></tr>';
+        } else {
+            h1.recent_events.forEach(ev => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>${ev.ts}</td><td>${ev.read_kb}</td><td>${ev.write_kb}</td><td>${ev.runtime_pm}</td>`;
+                htb.appendChild(tr);
+            });
+        }
+
+        const au = d.audit;
+        document.getElementById('audit-status-text').innerText = au.running
+            ? `RUNNING (${au.samples_done}/${au.total_samples}, started ${au.started_at})`
+            : `STOPPED (${au.samples_done} samples this run)`;
+
+        const atb = document.getElementById('audit-table');
+        atb.innerHTML = '';
+        if (!d.audit_rows.length) {
+            atb.innerHTML = '<tr><td colspan="11">No samples logged yet.</td></tr>';
+        } else {
+            d.audit_rows.forEach(r => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>${r.timestamp}</td><td>${r.cpu_c}</td><td>${r.gpu_c}</td><td>${r.wifi_c}</td><td>${r.cpu_mhz}</td><td>${r.load_1m}</td><td>${r.ram_used_mb}</td><td>${r.disk_read_mb_delta}</td><td>${r.disk_write_mb_delta}</td><td>${r.ext_conns}</td><td>${r.top_procs}</td>`;
+                atb.appendChild(tr);
+            });
+        }
+
+        const jc = document.getElementById('logs-container');
+        jc.innerHTML = '';
+        (d.journal || []).forEach(line => {
+            const div = document.createElement('div');
+            div.innerText = line;
+            jc.appendChild(div);
+        });
+    });
+}
+
+function controlLogger(action, reset) {
+    fetch('api/logger', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ action, reset })
+    }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
+        if (!ok) return alert(d.message);
+        loadLogs();
+    });
+}
+
+function runIoTrace() {
+    const box = document.getElementById('io-trace-box');
+    const sum = document.getElementById('io-trace-summary');
+    const tb = document.getElementById('io-trace-table');
+    box.classList.remove('hidden');
+    sum.innerText = 'Sampling /dev/sda and /proc/<pid>/io for 10 seconds...';
+    tb.innerHTML = '';
+    fetch('api/io-trace', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' })
+    }).then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => {
+        if (!ok) { sum.innerText = d.message || 'Trace failed'; return; }
+        sum.innerText = `Physical sda delta (${d.seconds}s): Read ${d.sda_read_kb} KB | Write ${d.sda_write_kb} KB`;
+        if (!d.processes.length) {
+            tb.innerHTML = '<tr><td colspan="4">No process-level R/W deltas detected.</td></tr>';
+            return;
+        }
+        d.processes.forEach(p => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td>${p.pid}</td><td><code>${p.proc}</code></td><td>${p.read_kb}</td><td>${p.write_kb}</td>`;
+            tb.appendChild(tr);
+        });
+    });
+}
+
+loadStats();
+</script>
 </body>
 </html>

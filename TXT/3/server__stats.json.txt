@@ -1,32 +1,32 @@
 {
     "hardware": {
-        "uptime": "6d 15h 51m",
-        "cpu_temp": "23.0 \u00b0C",
+        "uptime": "7d 22h 52m",
+        "cpu_temp": "29.0 \u00b0C",
         "gpu_temp": "Sleeping (0W)",
         "gpu_power_state": "suspended",
-        "wifi_temp": "30.0 \u00b0C",
+        "wifi_temp": "32.0 \u00b0C",
         "wifi_power_save": "ON",
         "cpu_freq": "0.90 GHz",
         "cpu_epp": "power",
         "battery": "100% (Full)",
-        "load_avg": "0.01, 0.08, 0.16",
+        "load_avg": "0.69, 0.28, 0.15",
         "ram_total": "7.15 GB",
-        "ram_used": "2.17 GB",
-        "swap_used": "16.36 MB / 12.00 GB",
+        "ram_used": "881.91 MB",
+        "swap_used": "16.31 MB / 12.00 GB",
         "disk_total": "143.15 GB",
-        "disk_used": "20.63 GB",
-        "disk_free": "115.93 GB",
-        "disk_percent": "14.4%",
+        "disk_used": "20.72 GB",
+        "disk_free": "115.84 GB",
+        "disk_percent": "14.5%",
         "disk_total_bytes": 153702608896,
-        "disk_used_bytes": 22150172672,
-        "disk_free_bytes": 124481634304,
-        "system_used_bytes": 19010357958,
-        "system_used_formatted": "17.70 GB",
-        "project_total_bytes": 3139814714,
-        "project_total_formatted": "2.92 GB"
+        "disk_used_bytes": 22252048384,
+        "disk_free_bytes": 124379758592,
+        "system_used_bytes": 19097980891,
+        "system_used_formatted": "17.79 GB",
+        "project_total_bytes": 3154067493,
+        "project_total_formatted": "2.94 GB"
     },
     "network": {
-        "local_ip": "192.168.20.86",
+        "local_ip": "Unknown",
         "tailscale_ip": "100.98.64.0",
         "tailscale_status": "Running",
         "tailscale_dns": "kaidenserver.tail02f01a.ts.net"
@@ -38,16 +38,16 @@
         "national-parks-api": "active"
     },
     "logs": [
-        "Dec 22 23:53:45 kaidenserver systemd-networkd-wait-online[86505]: Timeout occurred while waiting for network connectivity.",
-        "Dec 23 06:21:45 kaidenserver systemd-networkd-wait-online[87209]: Timeout occurred while waiting for network connectivity.",
-        "Dec 23 06:47:45 kaidenserver systemd-networkd-wait-online[87737]: Timeout occurred while waiting for network connectivity.",
-        "Dec 23 20:45:05 kaidenserver systemd-networkd-wait-online[93186]: Timeout occurred while waiting for network connectivity."
+        "Dec 24 06:32:17 kaidenserver systemd-networkd-wait-online[99259]: Timeout occurred while waiting for network connectivity.",
+        "Dec 24 11:52:43 kaidenserver systemd-networkd-wait-online[99907]: Timeout occurred while waiting for network connectivity.",
+        "Dec 24 22:59:55 kaidenserver systemd-networkd-wait-online[101071]: Timeout occurred while waiting for network connectivity.",
+        "Dec 25 06:42:36 kaidenserver systemd-networkd-wait-online[102035]: Timeout occurred while waiting for network connectivity."
     ],
     "modules": [
         {
             "name": "afl",
-            "size_bytes": 1744314316,
-            "size_formatted": "1.62 GB"
+            "size_bytes": 1757744899,
+            "size_formatted": "1.64 GB"
         },
         {
             "name": ".venv",
@@ -81,23 +81,23 @@
         },
         {
             "name": "TXT",
-            "size_bytes": 327151,
-            "size_formatted": "319.48 KB"
+            "size_bytes": 1153047,
+            "size_formatted": "1.10 MB"
         },
         {
             "name": "server",
-            "size_bytes": 40063,
-            "size_formatted": "39.12 KB"
-        },
-        {
-            "name": "ProjectNotes",
-            "size_bytes": 20105,
-            "size_formatted": "19.63 KB"
+            "size_bytes": 40189,
+            "size_formatted": "39.25 KB"
         },
         {
             "name": "inaturalist",
             "size_bytes": 17526,
             "size_formatted": "17.12 KB"
+        },
+        {
+            "name": "ProjectNotes",
+            "size_bytes": 16267,
+            "size_formatted": "15.89 KB"
         },
         {
             "name": "nhl",

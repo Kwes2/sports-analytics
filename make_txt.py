@@ -9,7 +9,7 @@ PROJECT_ROOT = Path("/home/kaiden/sports-analytics")
 
 # Folders to scan recursively (relative to PROJECT_ROOT)
 FOLDERS_TO_INCLUDE = [
-    "afl",
+    "server",
 ]
 
 # Folders/patterns to skip entirely
@@ -22,7 +22,8 @@ FILE_TYPES_TO_INCLUDE = [
     ".py",
     ".html",
     ".js",
-    ".css"
+    ".css",
+    ".json"
 ]
 
 OUTPUT_BASE_DIR = PROJECT_ROOT / "TXT"
